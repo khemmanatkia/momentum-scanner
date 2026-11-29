@@ -2,7 +2,7 @@
 
 Usage:
     pip install yfinance pandas
-    python momentum_scanner.py                 # scan default watchlist
+    python momentum_scanner.py                 # scan watchlist + today's top movers
     python momentum_scanner.py TSLA PLTR SOFI  # scan your own tickers
     python momentum_scanner.py --test          # run self-check (no internet)
 
@@ -38,8 +38,20 @@ def rsi(close, n=14):
     return 100 - 100 / (1 + up / down)
 
 
-def score(df):
-    """df: daily OHLCV, last row = today. Returns dict of metrics or None if not enough data."""
+def intraday_rvol(bars):
+    """bars: 5-min regular-session bars, several days. Today's volume so far vs the
+    average volume over the same number of opening bars on earlier days."""
+    days = [g["Volume"] for _, g in bars.groupby(bars.index.date)]
+    if len(days) < 2:
+        return None
+    today, past = days[-1], days[-21:-1]
+    avg = sum(d.iloc[:len(today)].sum() for d in past) / len(past)
+    return round(today.sum() / avg, 2) if avg else None
+
+
+def score(df, rvol=None):
+    """df: daily OHLCV, last row = today. rvol: time-of-day rvol (falls back to full-day).
+    Returns dict of metrics or None if not enough data."""
     if len(df) < 51:
         return None
     c, v = df["Close"], df["Volume"]
@@ -47,7 +59,7 @@ def score(df):
     m = {
         "price": round(c.iloc[-1], 2),
         "gap_%": round((df["Open"].iloc[-1] / c.iloc[-2] - 1) * 100, 2),
-        "rvol": round(v.iloc[-1] / avg_vol, 2) if avg_vol else 0,
+        "rvol": rvol if rvol is not None else (round(v.iloc[-1] / avg_vol, 2) if avg_vol else 0),
         "avg_vol": int(avg_vol),
         "above_ema20": c.iloc[-1] > c.ewm(span=20).mean().iloc[-1],
         "above_ema50": c.iloc[-1] > c.ewm(span=50).mean().iloc[-1],
@@ -58,14 +70,29 @@ def score(df):
     return m
 
 
+def movers(n=50):
+    """Today's market-wide movers from Yahoo screeners; empty list if Yahoo fails."""
+    import yfinance as yf
+    out = []
+    for key in ("day_gainers", "small_cap_gainers", "most_actives"):
+        try:
+            out += [q["symbol"] for q in yf.screen(key, count=n)["quotes"]]
+        except Exception as e:  # screener is a bonus; the fixed watchlist still runs
+            print(f"screener {key} failed: {e}")
+    return out
+
+
 def scan(tickers):
     import yfinance as yf
     data = yf.download(tickers, period="6mo", interval="1d", group_by="ticker",
-                       progress=False, auto_adjust=True, prepost=True)
+                       progress=False, auto_adjust=True)
+    # 5-min bars so rvol compares the same time of day, not a partial day vs full days
+    bars = yf.download(tickers, period="1mo", interval="5m", group_by="ticker",
+                       progress=False, auto_adjust=True)
     rows = []
     for t in tickers:
         try:
-            m = score(data[t].dropna())
+            m = score(data[t].dropna(), intraday_rvol(bars[t].dropna()))
         except KeyError:
             m = None
         if m:
@@ -96,6 +123,15 @@ def _self_test():
     df.loc[n - 1, "Open"] = close[n - 2]
     assert not score(df)["pass"]
     assert score(df.iloc[:10]) is None
+    # 15 min into today with 3x the volume of the same 15 min on past days -> rvol 3,
+    # even though today's total is far below a full past day
+    idx = pd.date_range("2026-01-05 09:30", periods=78, freq="5min")
+    past = pd.DataFrame({"Volume": [100.0] * 78}, index=idx)
+    today = pd.DataFrame({"Volume": [300.0] * 3},
+                         index=pd.date_range("2026-01-06 09:30", periods=3, freq="5min"))
+    assert intraday_rvol(pd.concat([past, today])) == 3.0
+    assert intraday_rvol(past) is None
+    assert score(df, rvol=0.5)["rvol"] == 0.5
     print("self-test OK")
 
 
@@ -104,4 +140,5 @@ if __name__ == "__main__":
     if args == ["--test"]:
         _self_test()
     else:
-        scan([a.upper() for a in args] or WATCHLIST)
+        tickers = [a.upper() for a in args] or WATCHLIST + movers()
+        scan(list(dict.fromkeys(tickers)))  # dedupe, keep order
