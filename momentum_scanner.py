@@ -16,7 +16,7 @@ import pandas as pd
 WATCHLIST = ["AAPL", "NVDA", "AMD", "TSLA", "PLTR", "SOFI", "F", "NIO", "RIVN", "MARA",
              "RIOT", "HOOD", "INTC", "SNAP", "LCID", "AAL", "CCL", "UBER", "COIN", "SMCI",
              "META", "AMZN", "MSFT", "GOOGL", "NFLX", "AVGO", "MU", "ARM", "TSM", "SHOP",
-             "SQ", "PYPL", "AFRM", "UPST", "RBLX", "U", "DKNG", "ROKU", "CRWD", "NET",
+             "XYZ", "PYPL", "AFRM", "UPST", "RBLX", "U", "DKNG", "ROKU", "CRWD", "NET",
              "SNOW", "DDOG", "MSTR", "CLSK", "IONQ", "RGTI", "SOUN", "BBAI", "ACHR", "JOBY",
              "RKLB", "ASTS", "HIMS", "OPEN", "CHPT", "PLUG", "XPEV", "LI", "BABA", "GME"]
 
