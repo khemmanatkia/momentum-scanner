@@ -17,7 +17,7 @@ pip install yfinance pandas
 ## วิธีใช้
 
 ```bash
-python momentum_scanner.py                 # สแกนหุ้นซิ่ง (small/mid cap) ในลิสต์
+python momentum_scanner.py                 # สแกนหุ้นซิ่งในลิสต์ + หุ้นที่วิ่งแรงที่สุดวันนี้ทั้งตลาด (จาก Yahoo)
 python momentum_scanner.py TSLA PLTR SOFI  # สแกนเฉพาะหุ้นที่ใส่ชื่อเอง
 python momentum_scanner.py --test          # ทดสอบสคริปต์ ไม่ต้องใช้เน็ต
 ```
@@ -46,6 +46,6 @@ python momentum_scanner.py --test          # ทดสอบสคริปต�
 
 ## ข้อจำกัด
 
-- สแกนเฉพาะหุ้นในลิสต์ ไม่ได้สแกนทั้งตลาด
+- หุ้นนอกลิสต์จะถูกสแกนเฉพาะตัวที่ติดอันดับ top gainers / most actives ของ Yahoo (ประมาณ 150 ตัว)
 - ข้อมูลจาก Yahoo ก่อนตลาดเปิดอาจล่าช้า หรือยังไม่มีแท่งราคาของวันนี้ ทำให้ค่า `gap_%` และ `rvol` คลาดเคลื่อนได้
 - หุ้นที่ถูกถอดออกจากตลาดหรือเปลี่ยนชื่อจะถูกข้ามไปเอง

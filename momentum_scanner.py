@@ -2,7 +2,7 @@
 
 Usage:
     pip install yfinance pandas
-    python momentum_scanner.py                 # scan default watchlist
+    python momentum_scanner.py                 # scan watchlist + today's top movers
     python momentum_scanner.py TSLA PLTR SOFI  # scan your own tickers
     python momentum_scanner.py --test          # run self-check (no internet)
 
@@ -58,6 +58,18 @@ def score(df):
     return m
 
 
+def movers(n=50):
+    """Today's market-wide movers from Yahoo screeners; empty list if Yahoo fails."""
+    import yfinance as yf
+    out = []
+    for key in ("day_gainers", "small_cap_gainers", "most_actives"):
+        try:
+            out += [q["symbol"] for q in yf.screen(key, count=n)["quotes"]]
+        except Exception as e:  # screener is a bonus; the fixed watchlist still runs
+            print(f"screener {key} failed: {e}")
+    return out
+
+
 def scan(tickers):
     import yfinance as yf
     data = yf.download(tickers, period="6mo", interval="1d", group_by="ticker",
@@ -104,4 +116,5 @@ if __name__ == "__main__":
     if args == ["--test"]:
         _self_test()
     else:
-        scan([a.upper() for a in args] or WATCHLIST)
+        tickers = [a.upper() for a in args] or WATCHLIST + movers()
+        scan(list(dict.fromkeys(tickers)))  # dedupe, keep order
