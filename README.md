@@ -17,7 +17,7 @@ pip install yfinance pandas
 ## วิธีใช้
 
 ```bash
-python momentum_scanner.py                 # สแกนหุ้น 60 ตัวในลิสต์
+python momentum_scanner.py                 # สแกนหุ้นซิ่ง (small/mid cap) ในลิสต์
 python momentum_scanner.py TSLA PLTR SOFI  # สแกนเฉพาะหุ้นที่ใส่ชื่อเอง
 python momentum_scanner.py --test          # ทดสอบสคริปต์ ไม่ต้องใช้เน็ต
 ```

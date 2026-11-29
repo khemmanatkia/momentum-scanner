@@ -13,12 +13,18 @@ import sys
 import pandas as pd
 
 # shortcut: fixed watchlist, swap for a full-market list (e.g. Finviz export) if you need wider coverage
-WATCHLIST = ["AAPL", "NVDA", "AMD", "TSLA", "PLTR", "SOFI", "F", "NIO", "RIVN", "MARA",
-             "RIOT", "HOOD", "INTC", "SNAP", "LCID", "AAL", "CCL", "UBER", "COIN", "SMCI",
-             "META", "AMZN", "MSFT", "GOOGL", "NFLX", "AVGO", "MU", "ARM", "TSM", "SHOP",
-             "XYZ", "PYPL", "AFRM", "UPST", "RBLX", "U", "DKNG", "ROKU", "CRWD", "NET",
-             "SNOW", "DDOG", "MSTR", "CLSK", "IONQ", "RGTI", "SOUN", "BBAI", "ACHR", "JOBY",
-             "RKLB", "ASTS", "HIMS", "OPEN", "CHPT", "PLUG", "XPEV", "LI", "BABA", "GME"]
+WATCHLIST = [
+    # crypto miners / crypto
+    "MARA", "RIOT", "CLSK", "MSTR", "COIN", "IREN", "CIFR", "WULF", "BTDR", "HUT", "CORZ", "APLD",
+    # quantum / AI small caps
+    "IONQ", "RGTI", "QBTS", "QUBT", "SOUN", "BBAI", "AI", "PATH", "NBIS", "CRWV", "TEM", "SERV", "POET",
+    # space / drones / nuclear
+    "RKLB", "ASTS", "LUNR", "RDW", "PL", "ACHR", "JOBY", "RCAT", "ONDS", "OKLO", "SMR", "NNE", "SPCE",
+    # EV / battery / energy
+    "RIVN", "LCID", "NIO", "XPEV", "LI", "PLUG", "QS", "SLDP", "EOSE", "BLNK", "WOLF", "TMC", "UAMY",
+    # fintech / meme / biotech / misc
+    "SOFI", "HOOD", "AFRM", "UPST", "OPEN", "HIMS", "SMCI", "SNAP", "GME", "AMC", "DJT", "FUBO",
+    "TLRY", "SNDL", "CLOV", "LMND", "BYND", "PTON", "NVAX", "RXRX", "MVIS"]
 
 MIN_GAP = 3.0         # % gap vs yesterday's close
 MIN_RVOL = 2.0        # today's volume / 20-day average
