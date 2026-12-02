@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: what-if-past-night
+expected_outcome: |
+  Replays Dec 1 2026 NEO 5-min bars with the plan (range 16.62-17.36, entry 17.36, +1R ~18.10 hit, rest at 23:30 ~18.02), ~+3.8-4% → ≈ +8 USD ≈ +270 THB at the live THB rate; states fees/slippage excluded; Thai.

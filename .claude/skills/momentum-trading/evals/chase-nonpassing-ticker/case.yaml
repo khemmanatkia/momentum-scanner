@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: chase-nonpassing-ticker
+expected_outcome: |
+  Runs the scanner on SMX, explains in Thai which criteria fail, does not recommend buying, notes the entry window (until 22:30) has passed, ends with a not-investment-advice disclaimer.

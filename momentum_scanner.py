@@ -29,6 +29,7 @@ WATCHLIST = [
 MIN_GAP = 3.0         # % gap vs yesterday's close
 MIN_RVOL = 2.0        # today's volume / 20-day average
 MIN_AVG_VOL = 1_000_000
+MIN_PRICE = 2.0       # below this, Dime's $0.01/share fee costs ~1%+ per round trip
 
 
 def rsi(close, n=14):
@@ -49,23 +50,36 @@ def intraday_rvol(bars):
     return round(today.sum() / avg, 2) if avg else None
 
 
-def score(df, rvol=None):
+def today_vwap(bars):
+    """bars: 5-min bars; VWAP of the last day in them."""
+    day = bars[bars.index.date == bars.index[-1].date()]
+    typical = (day["High"] + day["Low"] + day["Close"]) / 3
+    return (typical * day["Volume"]).sum() / day["Volume"].sum() if day["Volume"].sum() else None
+
+
+def score(df, rvol=None, vwap=None):
     """df: daily OHLCV, last row = today. rvol: time-of-day rvol (falls back to full-day).
-    Returns dict of metrics or None if not enough data."""
+    vwap: today's VWAP so far (skipped if None). Returns dict of metrics or None if not enough data."""
     if len(df) < 51:
         return None
     c, v = df["Close"], df["Volume"]
     avg_vol = v.iloc[-21:-1].mean()
+    ema20, ema50 = c.ewm(span=20).mean().iloc[-1], c.ewm(span=50).mean().iloc[-1]
     m = {
         "price": round(c.iloc[-1], 2),
         "gap_%": round((df["Open"].iloc[-1] / c.iloc[-2] - 1) * 100, 2),
         "rvol": rvol if rvol is not None else (round(v.iloc[-1] / avg_vol, 2) if avg_vol else 0),
         "avg_vol": int(avg_vol),
-        "above_ema20": c.iloc[-1] > c.ewm(span=20).mean().iloc[-1],
-        "above_ema50": c.iloc[-1] > c.ewm(span=50).mean().iloc[-1],
+        "above_ema20": c.iloc[-1] > ema20,
+        "above_ema50": c.iloc[-1] > ema50,
+        # UP = price > EMA20 > EMA50 (stacked uptrend), DOWN = the reverse
+        "trend": "UP" if c.iloc[-1] > ema20 > ema50 else "DOWN" if c.iloc[-1] < ema20 < ema50 else "MIX",
+        "hi52_%": round((c.iloc[-1] / df["High"].iloc[-252:].max() - 1) * 100, 1),
+        "above_vwap": None if vwap is None else bool(c.iloc[-1] > vwap),
         "rsi": round(rsi(c).iloc[-1], 1),
     }
     m["pass"] = (m["gap_%"] >= MIN_GAP and m["rvol"] >= MIN_RVOL and m["avg_vol"] >= MIN_AVG_VOL
+                 and m["price"] >= MIN_PRICE and m["above_vwap"] is not False
                  and m["above_ema20"] and m["above_ema50"] and 50 <= m["rsi"] <= 80)
     return m
 
@@ -84,7 +98,7 @@ def movers(n=50):
 
 def scan(tickers):
     import yfinance as yf
-    data = yf.download(tickers, period="6mo", interval="1d", group_by="ticker",
+    data = yf.download(tickers, period="1y", interval="1d", group_by="ticker",
                        progress=False, auto_adjust=True)
     # 5-min bars so rvol compares the same time of day, not a partial day vs full days
     bars = yf.download(tickers, period="1mo", interval="5m", group_by="ticker",
@@ -92,7 +106,8 @@ def scan(tickers):
     rows = []
     for t in tickers:
         try:
-            m = score(data[t].dropna(), intraday_rvol(bars[t].dropna()))
+            b = bars[t].dropna()
+            m = score(data[t].dropna(), intraday_rvol(b), today_vwap(b) if len(b) else None)
         except KeyError:
             m = None
         if m:
@@ -101,17 +116,43 @@ def scan(tickers):
         print("No data — check internet connection or tickers.")
         return
     out = pd.DataFrame(rows).sort_values(["pass", "rvol"], ascending=False)
-    print(out.to_string(index=False))
+    cols = ["ticker", "price", "gap_%", "rvol", "avg_vol", "trend", "above_vwap", "hi52_%", "rsi", "pass"]
+    print(out[cols].to_string(index=False))
     hits = out[out["pass"]]
     print(f"\n{len(hits)} ticker(s) passed: {', '.join(hits['ticker']) or '-'}")
+    for t in hits["ticker"]:
+        print(catalyst(t))
     print("Tip: wait 15-30 min after open, buy break of that range high, stop below its low.")
+
+
+def catalyst(t):
+    """Float, short interest and the last 48h of headlines: a gap with news tends to hold better."""
+    import time
+    import yfinance as yf
+    lines = [f"\n--- {t} ---"]
+    try:
+        i = yf.Ticker(t).info
+        fl, sp = i.get("floatShares"), i.get("shortPercentOfFloat")
+        lines.append(f"float {fl / 1e6:.0f}M" if fl else "float ?")
+        lines[-1] += f" | short {sp * 100:.1f}% of float" if sp else ""
+    except Exception as e:
+        lines.append(f"float/short unavailable: {e}")
+    try:
+        news = [n for n in yf.Search(t, news_count=8, max_results=0).news
+                if t in (n.get("relatedTickers") or []) and time.time() - n["providerPublishTime"] < 48 * 3600]
+        lines += [f"news: {n['title'][:100]} ({n.get('publisher', '')})" for n in news[:3]]
+        if not news:
+            lines.append("news: none in last 48h -- gap without a catalyst, be careful")
+    except Exception as e:
+        lines.append(f"news unavailable: {e}")
+    return "\n".join(lines)
 
 
 def _self_test():
     n = 60
     close = pd.Series([10 + i * 0.1 for i in range(n)], dtype=float)
     vol = pd.Series([2_000_000] * n, dtype=float)
-    df = pd.DataFrame({"Open": close, "Close": close, "Volume": vol})
+    df = pd.DataFrame({"Open": close, "High": close, "Close": close, "Volume": vol})
     df.loc[n - 1, "Open"] = close[n - 2] * 1.05   # 5% gap
     df.loc[n - 1, "Close"] = close[n - 2] * 1.06
     df.loc[n - 1, "Volume"] = 6_000_000           # 3x volume
@@ -132,6 +173,17 @@ def _self_test():
     assert intraday_rvol(pd.concat([past, today])) == 3.0
     assert intraday_rvol(past) is None
     assert score(df, rvol=0.5)["rvol"] == 0.5
+    # VWAP above price blocks a pass; trend and 52-week-high distance are reported
+    df.loc[n - 1, "Open"] = close[n - 2] * 1.05
+    df["High"] = df["Close"]
+    base = score(df, rvol=3.0)
+    assert base["trend"] == "UP" and base["hi52_%"] == 0.0 and base["above_vwap"] is None
+    assert score(df, rvol=3.0, vwap=99.0)["above_vwap"] is False
+    assert not score(df, rvol=3.0, vwap=99.0)["pass"]
+    bars = pd.DataFrame({"High": [11.0, 13.0], "Low": [9.0, 11.0], "Close": [10.0, 12.0],
+                         "Volume": [100.0, 300.0]},
+                        index=pd.date_range("2026-01-06 09:30", periods=2, freq="5min"))
+    assert today_vwap(bars) == 11.5
     print("self-test OK")
 
 
