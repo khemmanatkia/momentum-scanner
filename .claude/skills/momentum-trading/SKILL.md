@@ -36,21 +36,26 @@ A ticker passes only if all hold:
 | `avg_vol` | ≥ 1M | Enough liquidity to get in and out |
 | `price` | ≥ $2 | Dime charges $0.01/share under $6.67 — ~1% round trip at $2, 7%+ on pennies |
 | `above_vwap` | price > today's VWAP | Buyers in control intraday |
-| `trend` | `UP` (price > EMA20 > EMA50) | Trading with the daily trend |
+| EMA | price > EMA20 **and** > EMA50 | Trading with the daily trend. The `trend` column (UP = price > EMA20 > EMA50, MIX, DOWN) is info only: MIX can still pass |
 | `rsi` | 50–80 | Strong but not exhausted |
 
-Info only (not filters): `hi52_%` (distance from 52-week high; near 0 = no overhead sellers),
+Info only (not filters): `hi52_%` (distance from the split-adjusted 52-week high; near 0 = no overhead
+sellers; −90% or worse usually means serial reverse splits and dilution — call that out as a red flag),
 and for each passing ticker the float, short interest and last-48h headlines.
 A gap with a real catalyst (earnings, upgrade, contract) holds better than one without; a small float moves harder.
 
+If the user's stated fill doesn't match the data (e.g. a "breakout" buy price the 5-min bars never
+reached), say so and ask them to check the fill in Dime before relying on the numbers.
+
 When the user asks about a ticker that did not pass, run `python momentum_scanner.py TICKER`,
-show which rows fail and why in plain Thai, and don't suggest buying it anyway. Users tend to chase
+show which rows fail and why in plain Thai, and don't suggest buying it anyway — not even an
+"if you still want in" recipe, since any entry outside the plan is untested. Users tend to chase
 whatever is moving in their app; gently point out the scanner already covered ~200 names.
 
 ## Sizing and fees
 
 - Risk per trade ≤ 1–2% of the account: shares = (account × 1%) ÷ (entry − stop).
-- Dime: no minimum commission (per reviews; tell the user to confirm in the app); 0.15% per side at ≥ $6.67,
+- Dime: $0.01/share applies only under $6.67; at $6.67+ it is 0.15% per side. No minimum commission (per reviews; tell the user to confirm in the app);
   first US trade each month free. Keep money in USD between trades to avoid FX each time.
 - Show results in R and in both USD and THB (fetch `THB=X` from Yahoo for the rate).
 - While the edge is unproven (backtest has only a handful of trades), push small size or paper trading.
@@ -58,7 +63,10 @@ whatever is moving in their app; gently point out the scanner already covered ~2
 ## Answering "what if I had bought X"
 
 Fetch that day's 5-min bars, replay the rules with `backtest.trade(day)` for R, convert to money
-(entry at range high, half at +1R if hit, rest at the 23:30 bar close). State fees/slippage are excluded.
+(entry at range high, half at +1R if hit, rest at the close of the bar ending 2 h after the open —
+23:30 Thai time in winter). Group bars into days in New York time (as Yahoo returns them): converting to
+Bangkok time first splits each US session at midnight and silently breaks `intraday_rvol`. Convert to
+Thai time only for display. State fees/slippage are excluded.
 
 ## Price alerts
 
