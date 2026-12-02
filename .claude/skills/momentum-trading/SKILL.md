@@ -1,0 +1,74 @@
+---
+name: momentum-trading
+description: Momentum (หุ้นซิ่ง) day-trading workflow for this repo's scanner — running the scan at the right time, reading every criterion, opening-range-breakout entry/stop/target/exit in Thai time, position sizing, Dime fees, price-alert emails and backtesting. Use it whenever the user asks to scan stocks, whether a ticker is worth buying, when to buy or sell, where to put a stop, how much to invest, what a column in the scan output means, how a past night would have turned out, or wants to tune or backtest the criteria — even if they just paste a ticker like "SMX" or ask "ตอนนี้ควรลงไหม".
+---
+
+# Momentum day trading with this scanner
+
+The user trades US small/mid caps from Thailand through the Dime! app, usually from a phone, in Thai.
+Answer in Thai, short, with tables. Every answer that touches buying or selling ends with
+"ไม่ใช่คำแนะนำการลงทุน", because this is a personal tool, not advice.
+
+## The system in one table (Thai time)
+
+US market opens 21:30 in winter (Nov–Mar) and 20:30 in summer. Times below are winter; subtract 1 hour in summer.
+
+| Time | Step |
+|---|---|
+| 21:30–22:00 | Opening range forms. Do nothing. |
+| 22:01 | Scan (`python momentum_scanner.py`). Note each passing ticker's 30-min range high/low. |
+| 22:00–22:30 | Buy only when price breaks the range **high**. Stop = range **low**, set immediately. |
+| +1R | Sell half (1R = entry − stop), move stop to entry. |
+| 23:30 | Sell everything left. Never hold overnight. |
+
+Why this exact shape: `backtest.py` tests exactly these rules (30-min range, entry only in the next 30 min,
+exit 2 h after open). Advice that departs from it — later entries, holding overnight, dip buying —
+is untested, so say so instead of improvising.
+
+## Scan criteria (`momentum_scanner.py`)
+
+A ticker passes only if all hold:
+
+| Column | Rule | Why it matters |
+|---|---|---|
+| `gap_%` | ≥ 3% | Fresh demand at the open; a gap down is not momentum |
+| `rvol` | ≥ 2× | Volume vs the *same time of day* on past days (5-min bars), so it works 30 min in |
+| `avg_vol` | ≥ 1M | Enough liquidity to get in and out |
+| `price` | ≥ $2 | Dime charges $0.01/share under $6.67 — ~1% round trip at $2, 7%+ on pennies |
+| `above_vwap` | price > today's VWAP | Buyers in control intraday |
+| `trend` | `UP` (price > EMA20 > EMA50) | Trading with the daily trend |
+| `rsi` | 50–80 | Strong but not exhausted |
+
+Info only (not filters): `hi52_%` (distance from 52-week high; near 0 = no overhead sellers),
+and for each passing ticker the float, short interest and last-48h headlines.
+A gap with a real catalyst (earnings, upgrade, contract) holds better than one without; a small float moves harder.
+
+When the user asks about a ticker that did not pass, run `python momentum_scanner.py TICKER`,
+show which rows fail and why in plain Thai, and don't suggest buying it anyway. Users tend to chase
+whatever is moving in their app; gently point out the scanner already covered ~200 names.
+
+## Sizing and fees
+
+- Risk per trade ≤ 1–2% of the account: shares = (account × 1%) ÷ (entry − stop).
+- Dime: no minimum commission (per reviews; tell the user to confirm in the app); 0.15% per side at ≥ $6.67,
+  first US trade each month free. Keep money in USD between trades to avoid FX each time.
+- Show results in R and in both USD and THB (fetch `THB=X` from Yahoo for the rate).
+- While the edge is unproven (backtest has only a handful of trades), push small size or paper trading.
+
+## Answering "what if I had bought X"
+
+Fetch that day's 5-min bars, replay the rules with `backtest.trade(day)` for R, convert to money
+(entry at range high, half at +1R if hit, rest at the 23:30 bar close). State fees/slippage are excluded.
+
+## Price alerts
+
+Phone push does not reach the user from a cloud session; email does (Gmail connector, to the user's own
+address). For an open position run `python watch.py TICKER TARGET STOP 23:28` in the background; when it
+exits, email the result with the action in the subject ("NWL hit 7.22 — sell half"). Suggest Dime's own
+stop/limit orders too, since Yahoo data can lag ~15 min.
+
+## Backtest
+
+`python backtest.py` (≈25 s, last ~60 days of 5-min data, watchlist only). To compare criteria, patch
+thresholds in a scratch script rather than editing the repo, and only change defaults when a variant wins
+on a meaningful number of trades — a handful of trades is noise, say so.

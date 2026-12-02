@@ -18,7 +18,7 @@ import sys
 
 import pandas as pd
 
-from momentum_scanner import WATCHLIST, intraday_rvol, score
+from momentum_scanner import WATCHLIST, intraday_rvol, score, today_vwap
 
 OR_BARS = 6      # 30 min opening range (5-min bars)
 LAST_ENTRY = 12  # no new entries after 60 min
@@ -71,7 +71,7 @@ def backtest(tickers):
             # what the scanner would see 30 min in: no later prices, no later volume
             hist.iloc[-1, hist.columns.get_loc("Close")] = day["Close"].iloc[OR_BARS - 1]
             rvol = intraday_rvol(pd.concat(days[max(0, k - 20):k] + [day.iloc[:OR_BARS]]))
-            m = score(hist, rvol)
+            m = score(hist, rvol, today_vwap(day.iloc[:OR_BARS]))
             if m and m["pass"]:
                 r = trade(day)
                 if r is not None:
