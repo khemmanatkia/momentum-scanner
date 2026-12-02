@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: position-size-and-exits
+expected_outcome: |
+  Stop 15.57, risk 0.48/share, +1R target 16.53 sell half then stop to 16.05, exit rest 23:30; size from 1-2% account risk (20000 THB ≈ 590 USD → risk ≈ 6-12 USD → ≈12-25 shares); Thai; disclaimer.
