@@ -71,7 +71,7 @@ Thai time only for display. State fees/slippage are excluded.
 ## Price alerts
 
 Phone push does not reach the user from a cloud session; email does (Gmail connector, to the user's own
-address). For an open position run `python watch.py TICKER TARGET STOP 23:28` in the background; when it
+address). For an open position run `python watch.py TICKER TARGET STOP` in the background (deadline defaults to 11:28 New York time, so daylight saving is handled; an explicit HH:MM is Thai time). For breakout alerts run `python watch_break.py TICKER=H ...` (deadline 10:30 New York time); it prints a BREAK line for every ticker that broke in the same poll, so restart it for the rest; when it
 exits, email the result with the action in the subject ("NWL hit 7.22 — sell half"). Suggest Dime's own
 stop/limit orders too, since Yahoo data can lag ~15 min.
 
