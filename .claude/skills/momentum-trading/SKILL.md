@@ -18,10 +18,12 @@ US market opens 21:30 in winter (Nov–Mar) and 20:30 in summer. Times below are
 | 21:30–22:00 | Opening range forms. Do nothing. |
 | 22:01 | Scan (`python momentum_scanner.py`). Note each passing ticker's 30-min range high/low. |
 | 22:00–22:30 | Buy only when price breaks the range **high**. Stop = range **low**, set immediately. |
-| +1R | Sell half (1R = entry − stop), move stop to entry. |
+| +1R | Sell everything (1R = entry − stop). Chosen 22 Dec 2026: a 128-rule exit test (16 trades, 1000x bootstrap) put sell-all-at-1R at +1.38%/trade vs +1.30% for sell-half, and it is one order instead of two. |
 | 23:30 | Sell everything left. Never hold overnight. |
 
-Why this exact shape: `backtest.py` tests exactly these rules (30-min range, entry only in the next 30 min,
+`backtest.py` still simulates the older sell-half-at-1R exit (within ~0.1%/trade of sell-all).
+
+Why this exact shape: `backtest.py` tests these rules (30-min range, entry only in the next 30 min,
 exit 2 h after open). Advice that departs from it — later entries, holding overnight, dip buying —
 is untested, so say so instead of improvising.
 
@@ -72,7 +74,7 @@ Thai time only for display. State fees/slippage are excluded.
 
 Phone push does not reach the user from a cloud session; email does (Gmail connector, to the user's own
 address). For an open position run `python watch.py TICKER TARGET STOP` in the background (deadline defaults to 11:28 New York time, so daylight saving is handled; an explicit HH:MM is Thai time). For breakout alerts run `python watch_break.py TICKER=H ...` (deadline 10:30 New York time); it prints a BREAK line for every ticker that broke in the same poll, and a NEAR line (heads-up) for one whose close is within 0.3% below H; restart it for the rest, writing TICKER=H! for a ticker that already got its NEAR heads-up; when it
-exits, email the result with the action in the subject ("NWL hit 7.22 — sell half"). Suggest Dime's own
+exits, email the result with the action in the subject ("NWL hit 7.22 — sell all"). Suggest Dime's own
 stop/limit orders too, since Yahoo data can lag ~15 min.
 
 ## Backtest
