@@ -23,7 +23,12 @@ US market opens 21:30 in winter (Nov–Mar) and 20:30 in summer. Times below are
 
 `backtest.py` still simulates the older sell-half-at-1R exit (within ~0.1%/trade of sell-all).
 
-Gap ≥4% and RSI ≥55 were chosen on 24 Dec 2026 from a whole-market test: ~2,000 liquid US stocks, 54 trading days (7 Oct–23 Dec 2026, Yahoo 5-minute bars), about 60 one-change variants plus combinations, buying the first passer to break with Dime fees. Old rules +0.42%/trade (33 trades, 55% wins, worst drawdown −11%); new rules +1.35%/trade (25 trades, 72% wins, −3.9%), better in both halves of the period. The same test found no gain from a tighter stop, a 15- or 60-minute range, a later entry, a bigger target or holding past 11:30 New York time (holding to the close lost money). 54 days is short: re-check after 20 live trades.
+Gap ≥4%, RSI ≥55 and dollar volume ≥$20M/day were chosen on 24 Dec 2026 from a whole-market test (4,249 liquid US stocks, Dime fees, one trade a day: the first passer to break):
+- 5-minute bars, 55 trading days (7 Oct–23 Dec 2026), the plan exactly: gap ≥3% / RSI ≥50 lost −0.51%/trade (37 trades); gap ≥4% / RSI ≥55 made +0.27% (29 trades, worst drawdown −26%: two cheap, wide-range stocks lost 11–14% each); adding dollar volume ≥$20M made +1.50% (25 trades, 76% wins, worst drawdown −2.3%), positive in every third of the period.
+- 1-hour bars, 2 years (a pessimistic 60-minute-range version of the plan; trade-by-trade correlation 0.86 with the 5-minute results where both exist): stocks trading under $20M/day, and companies under $2B, did worse in 7 of 8 quarters. Gap 4% vs 3% and RSI 55 vs 50 made no clear difference.
+- 1-minute replay of the last 4 weeks the way the alerts work (buy and sell by hand 1–3 minutes after an alert): about +0.5%/trade better than the 5-minute model, so the backtest is conservative.
+- No consistent gain from about 60 other changes: entry (touch, 2 closes, retest, chase limit, later entry, 15/45/60-minute range), stop (mid-range, capped, ATR), exit (other targets, trailing, breakeven, time stops, exit times 10:45–15:55; holding to the close lost money), sizing (splitting money, risk-based) or picking by gap, rvol or range.
+- October–December 2026 was the best stretch in the 2-year sample; the 1-hour data suggests a long-run average nearer +0.5%/trade, with losing months. Re-check after 20 live trades.
 
 Why this exact shape: `backtest.py` tests these rules (30-min range, entry only in the next 30 min,
 exit 2 h after open). Advice that departs from it — later entries, holding overnight, dip buying —
@@ -39,6 +44,7 @@ A ticker passes only if all hold:
 | `rvol` | ≥ 2× | Volume vs the *same time of day* on past days (5-min bars), so it works 30 min in |
 | `avg_vol` | ≥ 1M | Enough liquidity to get in and out |
 | `price` | ≥ $2 | Dime charges $0.01/share under $6.67 — ~1% round trip at $2, 7%+ on pennies |
+| `avg_vol` × `price` | ≥ $20M/day | Thinly traded, cheap names had wide ranges and lost 11–14% in one trade; they did worse in 7 of 8 quarters |
 | `above_vwap` | price > today's VWAP | Buyers in control intraday |
 | EMA | price > EMA20 **and** > EMA50 | Trading with the daily trend. The `trend` column (UP = price > EMA20 > EMA50, MIX, DOWN) is info only: MIX can still pass |
 | `rsi` | 55–80 | Strong but not exhausted |
