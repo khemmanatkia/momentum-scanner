@@ -17,7 +17,7 @@ US market opens 21:30 in winter (Nov–Mar) and 20:30 in summer. Times below are
 |---|---|
 | 21:30–22:00 | Opening range forms. Do nothing. |
 | 22:01 | Scan (`python momentum_scanner.py`). Note each passing ticker's 30-min range high/low. |
-| 22:00–22:30 | Buy only when price breaks the range **high**. Stop = range **low**, set immediately. |
+| 22:00–22:30 | Buy only when price breaks the range **high**: the **first** passing ticker to break (if several break in the same minute, the tightest stop %). One trade a night. Stop = range **low**, set immediately. Chosen 24 Dec 2026: waiting for one pre-picked ticker gave about half the trades (13 vs 25 in 55 days) and less total profit (+30% vs +44%). |
 | +1R | Sell everything (1R = entry − stop). Chosen 22 Dec 2026: a 128-rule exit test (16 trades, 1000x bootstrap) put sell-all-at-1R at +1.38%/trade vs +1.30% for sell-half, and it is one order instead of two. |
 | 23:30 | Sell everything left. Never hold overnight. |
 
@@ -75,7 +75,7 @@ whatever is moving in their app; gently point out the scanner already covered ~2
 ## Answering "what if I had bought X"
 
 Fetch that day's 5-min bars, replay the rules with `backtest.trade(day)` for R, convert to money
-(entry at range high, half at +1R if hit, rest at the close of the bar ending 2 h after the open —
+(entry at range high, everything at +1R if hit, otherwise at the close of the bar ending 2 h after the open —
 23:30 Thai time in winter). Group bars into days in New York time (as Yahoo returns them): converting to
 Bangkok time first splits each US session at midnight and silently breaks `intraday_rvol`. Convert to
 Thai time only for display. State fees/slippage are excluded.
