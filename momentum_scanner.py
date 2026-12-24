@@ -26,10 +26,11 @@ WATCHLIST = [
     "SOFI", "HOOD", "AFRM", "UPST", "OPEN", "HIMS", "SMCI", "SNAP", "GME", "AMC", "DJT", "FUBO",
     "TLRY", "SNDL", "CLOV", "LMND", "BYND", "PTON", "NVAX", "RXRX", "MVIS"]
 
-MIN_GAP = 3.0         # % gap vs yesterday's close
+MIN_GAP = 4.0         # % gap vs yesterday's close (3% -> 4% on 24 Dec 2026: 54-day whole-market ORB test, +0.42% -> +1.05%/trade)
 MIN_RVOL = 2.0        # today's volume / 20-day average
 MIN_AVG_VOL = 1_000_000
 MIN_PRICE = 2.0       # below this, Dime's $0.01/share fee costs ~1%+ per round trip
+MIN_RSI = 55          # 50 -> 55 on 24 Dec 2026: same test, with gap>=4 +1.05% -> +1.35%/trade
 
 
 def rsi(close, n=14):
@@ -80,7 +81,7 @@ def score(df, rvol=None, vwap=None):
     }
     m["pass"] = (m["gap_%"] >= MIN_GAP and m["rvol"] >= MIN_RVOL and m["avg_vol"] >= MIN_AVG_VOL
                  and m["price"] >= MIN_PRICE and m["above_vwap"] is not False
-                 and m["above_ema20"] and m["above_ema50"] and 50 <= m["rsi"] <= 80)
+                 and m["above_ema20"] and m["above_ema50"] and MIN_RSI <= m["rsi"] <= 80)
     return m
 
 

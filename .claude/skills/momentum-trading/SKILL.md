@@ -23,6 +23,8 @@ US market opens 21:30 in winter (Nov–Mar) and 20:30 in summer. Times below are
 
 `backtest.py` still simulates the older sell-half-at-1R exit (within ~0.1%/trade of sell-all).
 
+Gap ≥4% and RSI ≥55 were chosen on 24 Dec 2026 from a whole-market test: ~2,000 liquid US stocks, 54 trading days (7 Oct–23 Dec 2026, Yahoo 5-minute bars), about 60 one-change variants plus combinations, buying the first passer to break with Dime fees. Old rules +0.42%/trade (33 trades, 55% wins, worst drawdown −11%); new rules +1.35%/trade (25 trades, 72% wins, −3.9%), better in both halves of the period. The same test found no gain from a tighter stop, a 15- or 60-minute range, a later entry, a bigger target or holding past 11:30 New York time (holding to the close lost money). 54 days is short: re-check after 20 live trades.
+
 Why this exact shape: `backtest.py` tests these rules (30-min range, entry only in the next 30 min,
 exit 2 h after open). Advice that departs from it — later entries, holding overnight, dip buying —
 is untested, so say so instead of improvising.
@@ -33,13 +35,13 @@ A ticker passes only if all hold:
 
 | Column | Rule | Why it matters |
 |---|---|---|
-| `gap_%` | ≥ 3% | Fresh demand at the open; a gap down is not momentum |
+| `gap_%` | ≥ 4% | Fresh demand at the open; a gap down is not momentum |
 | `rvol` | ≥ 2× | Volume vs the *same time of day* on past days (5-min bars), so it works 30 min in |
 | `avg_vol` | ≥ 1M | Enough liquidity to get in and out |
 | `price` | ≥ $2 | Dime charges $0.01/share under $6.67 — ~1% round trip at $2, 7%+ on pennies |
 | `above_vwap` | price > today's VWAP | Buyers in control intraday |
 | EMA | price > EMA20 **and** > EMA50 | Trading with the daily trend. The `trend` column (UP = price > EMA20 > EMA50, MIX, DOWN) is info only: MIX can still pass |
-| `rsi` | 50–80 | Strong but not exhausted |
+| `rsi` | 55–80 | Strong but not exhausted |
 
 Info only (not filters): `hi52_%` (distance from the split-adjusted 52-week high; near 0 = no overhead
 sellers; −90% or worse usually means serial reverse splits and dilution — call that out as a red flag),
