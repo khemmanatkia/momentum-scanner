@@ -26,11 +26,12 @@ WATCHLIST = [
     "SOFI", "HOOD", "AFRM", "UPST", "OPEN", "HIMS", "SMCI", "SNAP", "GME", "AMC", "DJT", "FUBO",
     "TLRY", "SNDL", "CLOV", "LMND", "BYND", "PTON", "NVAX", "RXRX", "MVIS"]
 
-MIN_GAP = 4.0         # % gap vs yesterday's close (3% -> 4% on 24 Dec 2026: 54-day whole-market ORB test, +0.42% -> +1.05%/trade)
+MIN_GAP = 4.0         # % gap vs yesterday's close (3% -> 4% on 24 Dec 2026; test notes in the momentum-trading skill)
 MIN_RVOL = 2.0        # today's volume / 20-day average
 MIN_AVG_VOL = 1_000_000
 MIN_PRICE = 2.0       # below this, Dime's $0.01/share fee costs ~1%+ per round trip
-MIN_RSI = 55          # 50 -> 55 on 24 Dec 2026: same test, with gap>=4 +1.05% -> +1.35%/trade
+MIN_RSI = 55          # 50 -> 55 on 24 Dec 2026, same notes
+MIN_DOLLAR_VOL = 20_000_000  # avg_vol x price; under $20M/day lost in 7 of 8 quarters (2025-2026 test)
 
 
 def rsi(close, n=14):
@@ -80,7 +81,7 @@ def score(df, rvol=None, vwap=None):
         "rsi": round(rsi(c).iloc[-1], 1),
     }
     m["pass"] = (m["gap_%"] >= MIN_GAP and m["rvol"] >= MIN_RVOL and m["avg_vol"] >= MIN_AVG_VOL
-                 and m["price"] >= MIN_PRICE and m["above_vwap"] is not False
+                 and m["price"] >= MIN_PRICE and m["avg_vol"] * m["price"] >= MIN_DOLLAR_VOL and m["above_vwap"] is not False
                  and m["above_ema20"] and m["above_ema50"] and MIN_RSI <= m["rsi"] <= 80)
     return m
 
@@ -185,6 +186,18 @@ def _self_test():
                          "Volume": [100.0, 300.0]},
                         index=pd.date_range("2026-01-06 09:30", periods=2, freq="5min"))
     assert today_vwap(bars) == 11.5
+    # a passing setup (RSI ~60-70 from a choppy uptrend), then the same with too little money traded per day
+    steps = [0.3 if i % 2 else -0.2 for i in range(n)]
+    c2 = pd.Series(20 + pd.Series(steps).cumsum(), dtype=float)
+    ok = pd.DataFrame({"Open": c2, "High": c2, "Close": c2, "Volume": pd.Series([2_000_000.0] * n)})
+    ok.loc[n - 1, "Open"] = c2[n - 2] * 1.05
+    ok.loc[n - 1, "Close"] = ok.loc[n - 1, "High"] = c2[n - 2] * 1.055
+    good = score(ok, rvol=3.0, vwap=1.0)
+    assert good["pass"] and 55 <= good["rsi"] <= 80, good
+    thin = ok.copy(); thin["Volume"] = 1_000_000.0  # 1M shares x ~$24 = $24M/day passes; at ~$14.5 it is $14.5M and fails
+    assert score(thin, rvol=3.0, vwap=1.0)["pass"]
+    thin[["Open", "High", "Close"]] = thin[["Open", "High", "Close"]] * 0.6
+    assert not score(thin, rvol=3.0, vwap=0.6)["pass"]
     print("self-test OK")
 
 
