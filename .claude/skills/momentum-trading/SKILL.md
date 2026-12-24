@@ -28,6 +28,7 @@ Gap ≥4%, RSI ≥55 and dollar volume ≥$20M/day were chosen on 24 Dec 2026 fr
 - 1-hour bars, 2 years (a pessimistic 60-minute-range version of the plan; trade-by-trade correlation 0.86 with the 5-minute results where both exist): stocks trading under $20M/day, and companies under $2B, did worse in 7 of 8 quarters. Gap 4% vs 3% and RSI 55 vs 50 made no clear difference.
 - 1-minute replay of the last 4 weeks the way the alerts work (buy and sell by hand 1–3 minutes after an alert): about +0.5%/trade better than the 5-minute model, so the backtest is conservative.
 - No consistent gain from about 60 other changes: entry (touch, 2 closes, retest, chase limit, later entry, 15/45/60-minute range), stop (mid-range, capped, ATR), exit (other targets, trailing, breakeven, time stops, exit times 10:45–15:55; holding to the close lost money), sizing (splitting money, risk-based) or picking by gap, rvol or range.
+- Second round the same day: a 5-day-run cap (`run5_%` ≤ 20%). Signals from stocks already up more than 10/15/20/30% in the 5 days before averaged −0.6/−0.9/−1.1/−1.4% on the 1-hour data vs −0.3% for all; the cap was better in 7 of 8 quarters and lifted the 5-minute result from +1.50% to +1.64%/trade with the same 25 trades. Not adopted: holding overnight (worse in 6 of 8 quarters), sitting out when SPY is below its 20/50-day average (no difference), a second trade the same night (trades almost never close before 10:30: 0 stops, 3 targets, 51 time exits out of 54), ranking passers instead of buying the first to break (always fewer trades and less total profit), the same breakout on index ETFs (lost money), pausing after losing streaks (losses don't cluster).
 - October–December 2026 was the best stretch in the 2-year sample; the 1-hour data suggests a long-run average nearer +0.5%/trade, with losing months. Re-check after 20 live trades.
 
 Why this exact shape: `backtest.py` tests these rules (30-min range, entry only in the next 30 min,
@@ -48,6 +49,7 @@ A ticker passes only if all hold:
 | `above_vwap` | price > today's VWAP | Buyers in control intraday |
 | EMA | price > EMA20 **and** > EMA50 | Trading with the daily trend. The `trend` column (UP = price > EMA20 > EMA50, MIX, DOWN) is info only: MIX can still pass |
 | `rsi` | 55–80 | Strong but not exhausted |
+| `run5_%` | ≤ 20% | Rise over the 5 trading days before today; stocks that already ran did worse, more so the bigger the run |
 
 Info only (not filters): `hi52_%` (distance from the split-adjusted 52-week high; near 0 = no overhead
 sellers; −90% or worse usually means serial reverse splits and dilution — call that out as a red flag),
