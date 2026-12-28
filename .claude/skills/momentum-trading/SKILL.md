@@ -17,11 +17,24 @@ US market opens 21:30 in winter (Nov–Mar) and 20:30 in summer. Times below are
 |---|---|
 | 21:30–22:00 | Opening range forms. Do nothing. |
 | 22:01 | Scan (`python momentum_scanner.py`). Note each passing ticker's 30-min range high/low. |
-| 22:00–22:30 | Buy only when price breaks the range **high**. Stop = range **low**, set immediately. |
-| +1R | Sell half (1R = entry − stop), move stop to entry. |
+| 22:00–22:30 | Buy only when price breaks the range **high**: the **first** passing ticker to break (if several break in the same minute, the tightest stop %). One trade a night. Stop = range **low**, set immediately. Chosen 24 Dec 2026: waiting for one pre-picked ticker gave about half the trades (13 vs 25 in 55 days) and less total profit (+30% vs +44%). |
+| +1R | Sell everything (1R = entry − stop). Chosen 22 Dec 2026: a 128-rule exit test (16 trades, 1000x bootstrap) put sell-all-at-1R at +1.38%/trade vs +1.30% for sell-half, and it is one order instead of two. |
 | 23:30 | Sell everything left. Never hold overnight. |
 
-Why this exact shape: `backtest.py` tests exactly these rules (30-min range, entry only in the next 30 min,
+`backtest.py` still simulates the older sell-half-at-1R exit (within ~0.1%/trade of sell-all).
+
+Gap ≥4%, RSI ≥55 and dollar volume ≥$20M/day were chosen on 24 Dec 2026 from a whole-market test (4,249 liquid US stocks, Dime fees, one trade a day: the first passer to break):
+- 5-minute bars, 55 trading days (7 Oct–23 Dec 2026), the plan exactly: gap ≥3% / RSI ≥50 lost −0.51%/trade (37 trades); gap ≥4% / RSI ≥55 made +0.27% (29 trades, worst drawdown −26%: two cheap, wide-range stocks lost 11–14% each); adding dollar volume ≥$20M made +1.50% (25 trades, 76% wins, worst drawdown −2.3%), positive in every third of the period.
+- 1-hour bars, 2 years (a pessimistic 60-minute-range version of the plan; trade-by-trade correlation 0.86 with the 5-minute results where both exist): stocks trading under $20M/day, and companies under $2B, did worse in 7 of 8 quarters. Gap 4% vs 3% and RSI 55 vs 50 made no clear difference.
+- 1-minute replay of the last 4 weeks the way the alerts work (buy and sell by hand 1–3 minutes after an alert): about +0.5%/trade better than the 5-minute model, so the backtest is conservative.
+- No consistent gain from about 60 other changes: entry (touch, 2 closes, retest, chase limit, later entry, 15/45/60-minute range), stop (mid-range, capped, ATR), exit (other targets, trailing, breakeven, time stops, exit times 10:45–15:55; holding to the close lost money), sizing (splitting money, risk-based) or picking by gap, rvol or range.
+- Second round the same day: a 5-day-run cap (`run5_%` ≤ 20%). Signals from stocks already up more than 10/15/20/30% in the 5 days before averaged −0.6/−0.9/−1.1/−1.4% on the 1-hour data vs −0.3% for all; the cap was better in 7 of 8 quarters and lifted the 5-minute result from +1.50% to +1.64%/trade with the same 25 trades. Not adopted: holding overnight (selling at the next open was worse in 5 of 8 quarters, at the next close in 6; on the 24 trades of the final rules +25% vs +57%, worst trade −8.6%), sitting out when SPY is below its 20/50-day average (no difference), a second trade the same night (trades almost never close before 10:30: 0 stops, 3 targets, 51 time exits out of 54), ranking passers instead of buying the first to break (always fewer trades and less total profit), the same breakout on index ETFs (lost money), pausing after losing streaks (losses don't cluster).
+- Third round (same day), 55-day totals against +57% (24 trades) for the final rules with the live scanner's top-50 coverage. Not adopted: small fixed targets (+1%: +10%, +2%: +32%; the profit comes from holding to 11:30, so don't sell early); a buy-stop order at H instead of waiting for a close above it (+43%, worst trade −6.9%); waiting past the first 5 minutes (+40%) or skipping stocks that break in them (+20%); looser or very-high-rvol fallbacks on nights with no passer (1–4 trades each, losing on average; day-2 stocks never came up); setups inside 11:00–12:30 NY for a summer 22:00–23:30 Thai window (0% to +15%: in summer trade 21:00–22:30 Thai instead); wider scanner coverage (+42% to +49%); opening range ≥ 1× ATR (18 trades, +45%); gap above yesterday's high (23 trades, +57%, no gain); rvol ≥ 1.5 (the same trades). Buying 0.5% / 1% above the trigger cuts +57% to +36% / +21%, so speed matters.
+- Honest estimate: the final rules' +1.93%/trade is measured on the days they were chosen on. Choosing the best of 216 rule sets without seeing the test month still picked gap ≥4% and ≥$20M/day every time and made +1.44%/trade on the unseen months (27 trades, 78% wins).
+- Half-day sessions are quiet: the 5 since December 2024 had 5 passers in total and one breakout (−0.75%, 1-hour data).
+- October–December 2026 was the best stretch in the 2-year sample; the 1-hour data suggests a long-run average nearer +0.5%/trade, with losing months. Re-check after 20 live trades.
+
+Why this exact shape: `backtest.py` tests these rules (30-min range, entry only in the next 30 min,
 exit 2 h after open). Advice that departs from it — later entries, holding overnight, dip buying —
 is untested, so say so instead of improvising.
 
@@ -31,13 +44,15 @@ A ticker passes only if all hold:
 
 | Column | Rule | Why it matters |
 |---|---|---|
-| `gap_%` | ≥ 3% | Fresh demand at the open; a gap down is not momentum |
+| `gap_%` | ≥ 4% | Fresh demand at the open; a gap down is not momentum |
 | `rvol` | ≥ 2× | Volume vs the *same time of day* on past days (5-min bars), so it works 30 min in |
 | `avg_vol` | ≥ 1M | Enough liquidity to get in and out |
 | `price` | ≥ $2 | Dime charges $0.01/share under $6.67 — ~1% round trip at $2, 7%+ on pennies |
+| `avg_vol` × `price` | ≥ $20M/day | Thinly traded, cheap names had wide ranges and lost 11–14% in one trade; they did worse in 7 of 8 quarters |
 | `above_vwap` | price > today's VWAP | Buyers in control intraday |
 | EMA | price > EMA20 **and** > EMA50 | Trading with the daily trend. The `trend` column (UP = price > EMA20 > EMA50, MIX, DOWN) is info only: MIX can still pass |
-| `rsi` | 50–80 | Strong but not exhausted |
+| `rsi` | 55–80 | Strong but not exhausted |
+| `run5_%` | ≤ 20% | Rise over the 5 trading days before today; stocks that already ran did worse, more so the bigger the run |
 
 Info only (not filters): `hi52_%` (distance from the split-adjusted 52-week high; near 0 = no overhead
 sellers; −90% or worse usually means serial reverse splits and dilution — call that out as a red flag),
@@ -63,7 +78,7 @@ whatever is moving in their app; gently point out the scanner already covered ~2
 ## Answering "what if I had bought X"
 
 Fetch that day's 5-min bars, replay the rules with `backtest.trade(day)` for R, convert to money
-(entry at range high, half at +1R if hit, rest at the close of the bar ending 2 h after the open —
+(entry at range high, everything at +1R if hit, otherwise at the close of the bar ending 2 h after the open —
 23:30 Thai time in winter). Group bars into days in New York time (as Yahoo returns them): converting to
 Bangkok time first splits each US session at midnight and silently breaks `intraday_rvol`. Convert to
 Thai time only for display. State fees/slippage are excluded.
@@ -71,8 +86,8 @@ Thai time only for display. State fees/slippage are excluded.
 ## Price alerts
 
 Phone push does not reach the user from a cloud session; email does (Gmail connector, to the user's own
-address). For an open position run `python watch.py TICKER TARGET STOP` in the background (deadline defaults to 11:28 New York time, so daylight saving is handled; an explicit HH:MM is Thai time). For breakout alerts run `python watch_break.py TICKER=H ...` (deadline 10:30 New York time); it prints a BREAK line for every ticker that broke in the same poll, so restart it for the rest; when it
-exits, email the result with the action in the subject ("NWL hit 7.22 — sell half"). Suggest Dime's own
+address). For an open position run `python watch.py TICKER TARGET STOP` in the background (deadline defaults to 11:28 New York time, so daylight saving is handled; an explicit HH:MM is Thai time). For breakout alerts run `python watch_break.py TICKER=H ...` (deadline 10:30 New York time); it prints a BREAK line for every ticker that broke in the same poll, and a NEAR line (heads-up) for one whose close is within 0.3% below H; restart it for the rest, writing TICKER=H! for a ticker that already got its NEAR heads-up; when it
+exits, email the result with the action in the subject ("NWL hit 7.22 — sell all"). Suggest Dime's own
 stop/limit orders too, since Yahoo data can lag ~15 min.
 
 ## Backtest

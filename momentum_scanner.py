@@ -26,10 +26,13 @@ WATCHLIST = [
     "SOFI", "HOOD", "AFRM", "UPST", "OPEN", "HIMS", "SMCI", "SNAP", "GME", "AMC", "DJT", "FUBO",
     "TLRY", "SNDL", "CLOV", "LMND", "BYND", "PTON", "NVAX", "RXRX", "MVIS"]
 
-MIN_GAP = 3.0         # % gap vs yesterday's close
+MIN_GAP = 4.0         # % gap vs yesterday's close (3% -> 4% on 24 Dec 2026; test notes in the momentum-trading skill)
 MIN_RVOL = 2.0        # today's volume / 20-day average
 MIN_AVG_VOL = 1_000_000
 MIN_PRICE = 2.0       # below this, Dime's $0.01/share fee costs ~1%+ per round trip
+MIN_RSI = 55          # 50 -> 55 on 24 Dec 2026, same notes
+MIN_DOLLAR_VOL = 20_000_000  # avg_vol x price; under $20M/day lost in 7 of 8 quarters (2025-2026 test)
+MAX_RUN_5D = 20       # % rise over the 5 trading days before today; bigger runs did worse in 7 of 8 quarters
 
 
 def rsi(close, n=14):
@@ -77,10 +80,12 @@ def score(df, rvol=None, vwap=None):
         "hi52_%": round((c.iloc[-1] / df["High"].iloc[-252:].max() - 1) * 100, 1),
         "above_vwap": None if vwap is None else bool(c.iloc[-1] > vwap),
         "rsi": round(rsi(c).iloc[-1], 1),
+        "run5_%": round((c.iloc[-2] / c.iloc[-7] - 1) * 100, 1),  # yesterday's close vs 5 trading days earlier
     }
     m["pass"] = (m["gap_%"] >= MIN_GAP and m["rvol"] >= MIN_RVOL and m["avg_vol"] >= MIN_AVG_VOL
-                 and m["price"] >= MIN_PRICE and m["above_vwap"] is not False
-                 and m["above_ema20"] and m["above_ema50"] and 50 <= m["rsi"] <= 80)
+                 and m["price"] >= MIN_PRICE and m["avg_vol"] * m["price"] >= MIN_DOLLAR_VOL and m["above_vwap"] is not False
+                 and m["above_ema20"] and m["above_ema50"] and MIN_RSI <= m["rsi"] <= 80
+                 and m["run5_%"] <= MAX_RUN_5D)
     return m
 
 
@@ -116,7 +121,7 @@ def scan(tickers):
         print("No data — check internet connection or tickers.")
         return
     out = pd.DataFrame(rows).sort_values(["pass", "rvol"], ascending=False)
-    cols = ["ticker", "price", "gap_%", "rvol", "avg_vol", "trend", "above_vwap", "hi52_%", "rsi", "pass"]
+    cols = ["ticker", "price", "gap_%", "rvol", "avg_vol", "trend", "above_vwap", "hi52_%", "rsi", "run5_%", "pass"]
     print(out[cols].to_string(index=False))
     hits = out[out["pass"]]
     print(f"\n{len(hits)} ticker(s) passed: {', '.join(hits['ticker']) or '-'}")
@@ -184,6 +189,24 @@ def _self_test():
                          "Volume": [100.0, 300.0]},
                         index=pd.date_range("2026-01-06 09:30", periods=2, freq="5min"))
     assert today_vwap(bars) == 11.5
+    # a passing setup (RSI ~60-70 from a choppy uptrend), then the same with too little money traded per day
+    steps = [0.3 if i % 2 else -0.2 for i in range(n)]
+    c2 = pd.Series(20 + pd.Series(steps).cumsum(), dtype=float)
+    ok = pd.DataFrame({"Open": c2, "High": c2, "Close": c2, "Volume": pd.Series([2_000_000.0] * n)})
+    ok.loc[n - 1, "Open"] = c2[n - 2] * 1.05
+    ok.loc[n - 1, "Close"] = ok.loc[n - 1, "High"] = c2[n - 2] * 1.055
+    good = score(ok, rvol=3.0, vwap=1.0)
+    assert good["pass"] and 55 <= good["rsi"] <= 80, good
+    thin = ok.copy(); thin["Volume"] = 1_000_000.0  # 1M shares x ~$24 = $24M/day passes; at ~$14.5 it is $14.5M and fails
+    assert score(thin, rvol=3.0, vwap=1.0)["pass"]
+    thin[["Open", "High", "Close"]] = thin[["Open", "High", "Close"]] * 0.6
+    assert not score(thin, rvol=3.0, vwap=0.6)["pass"]
+    # 5-day run: measured up to yesterday's close, and a run above MAX_RUN_5D blocks a pass
+    assert abs(good["run5_%"] - (c2[n - 2] / c2[n - 7] - 1) * 100) < 0.06, good
+    global MAX_RUN_5D
+    keep, MAX_RUN_5D = MAX_RUN_5D, good["run5_%"] - 0.1
+    assert not score(ok, rvol=3.0, vwap=1.0)["pass"]
+    MAX_RUN_5D = keep
     print("self-test OK")
 
 
