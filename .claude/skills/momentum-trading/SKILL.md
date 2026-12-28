@@ -91,6 +91,8 @@ The user's rule for real money (29 Dec 2026): only a plan whose wins add up to m
 - `night.py` replayed on past nights gives the tested overnight picks: 2,145 of 2,181 (2 years).
 - The same money can only be in one plan: after buying on a panic night, take no breakout trade until everything is sold.
 - **Trading every night does not work.** 99 factors together (own moves, gap, volume, sector group, index and VIX moves, rates, dollar, oil, gold, bitcoin, Asian markets, calendar) in a model trained on earlier years only, one stock forced every night of 2018–26: −0.06% a night sold at the next open, +0.14–0.18% sold at the first open in profit. What mattered, strongest first: opening gap minus the group's gap, the group's gap, a lower index open, a big 5-day fall, a high 1-year return (overnight). Volume, price level and nearness to the 1-year high did not. Analyst ratings and upcoming earnings dates were not tested.
+- Also rejected on 29 Dec 2026: loosening 0.3% to 0.1% to trade more often (1.5× the trades, the same total profit, a deeper fall); the mirror image on nights when many stocks soar (−2x Nasdaq fund, or the group's laggard: −0.4 to −0.6% a trade; the group's leader: 0.0%). Around the US jobs report the plan was weaker (43 nights in 10 years, −0.7%), but not in 2024–26 with evening checks (16 nights, +1.0%), so it is only a warning line in the email.
+- News without a login: this week's calendar `https://nfs.faireconomy.media/ff_calendar_thisweek.json` (Forex Factory, New York time) and the last 100 headlines `https://www.financialjuice.com/feed.ashx?xy=rss`. Neither has an archive, so headlines could not be tested: use them to explain a night, not to pick or drop a stock.
 
 ## Sizing and fees
 
