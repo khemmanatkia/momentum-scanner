@@ -68,6 +68,22 @@ show which rows fail and why in plain Thai, and don't suggest buying it anyway �
 "if you still want in" recipe, since any entry outside the plan is untested. Users tend to chase
 whatever is moving in their app; gently point out the scanner already covered ~200 names.
 
+## Two other plans (`night.py`, 29 Dec 2026)
+
+The user's rule for real money (29 Dec 2026): only a plan whose wins add up to more than its losses after fees.
+
+| Plan | Tested | Won per 1 lost, after fees | Real money? |
+|---|---|---|---|
+| Panic night, Dime | 121 nights 2016–26, 39 of them in 2025–26 | 2.86; 1.93 in 2025–26 | Yes, about 1.6 nights a month, once none for 114 days |
+| Overnight, commission-free account | every night for 2 years | 1.16–1.25, but 0.38 in the last 57 nights | Only while its 60-night score is above 0 |
+| Overnight, Webull 0.10% / Dime | same | 1.02–1.05 / 0.93–0.96 | No |
+| Breakout plan above, Dime | 10-year sample, 87 trades | 0.75 (−0.26% a trade) | No; the 8 live trades of December 2026 won in an unusually good quarter |
+
+- **Panic night** (`python night.py panic`, start by 9:20 New York). It is one when at least 2% of the stocks trading ≥$50M/day (price ≥$5) are down 10%+ over 5 days and open 2%+ lower. Buy with equal money the 3 deepest opening gaps among those trading ≥$150M/day, price ≥$6.67, down 3%+ yesterday, opening 3%+ lower, ATR(14) ≤11%. Buy by 9:35 New York, sell everything at 9:35 the next trading day; tested without a stop. 2025–26 after Dime's fees: 64% of nights won, +1.7% a night, average loss −5.1%, worst −11.2%. Rules chosen on 2016–21 alone made +0.67% a night on 2022–26, so expect less than the table.
+- **Overnight** (`python night.py overnight`, start by 11:20 New York). Among stocks trading ≥$300M/day at ≥$6.67, buy the 3 that have risen most from today's open at 11:30 New York and sell them at the next open. +0.37% a night before fees over 2 years, −0.8% over the last 60 nights. The script prints that 60-night average as SCORE; nights with it above 0 made +0.50%, the others −0.43%. Over 10 years (bought at the close) the others still made +0.25%, so the score is a brake, not a forecast.
+- `night.py` replayed on past nights gives the tested picks: panic 117 of 119 (2024–26), overnight 2,145 of 2,181 (2 years).
+- The same money can only be in one plan: after buying on a panic night, take no breakout trade.
+
 ## Sizing and fees
 
 - Risk per trade ≤ 1–2% of the account: shares = (account × 1%) ÷ (entry − stop).
