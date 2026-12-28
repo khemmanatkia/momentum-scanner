@@ -74,15 +74,23 @@ The user's rule for real money (29 Dec 2026): only a plan whose wins add up to m
 
 | Plan | Tested | Won per 1 lost, after fees | Real money? |
 |---|---|---|---|
-| Panic night, Dime | 121 nights 2016–26, 39 of them in 2025–26 | 2.86; 1.93 in 2025–26 | Yes, about 1.6 nights a month, once none for 114 days |
+| Panic night, Dime (rule widened 29 Dec 2026) | 115 trades Feb 2024–28 Dec 2026 as one small account; 10 years with opening prices only | 1.91; 1.97 over 10 years | Yes, 3–4 trades a month |
 | Overnight, commission-free account | every night for 2 years | 1.16–1.25, but 0.38 in the last 57 nights | Only while its 60-night score is above 0 |
 | Overnight, Webull 0.10% / Dime | same | 1.02–1.05 / 0.93–0.96 | No |
 | Breakout plan above, Dime | 10-year sample, 87 trades | 0.75 (−0.26% a trade) | No; the 8 live trades of December 2026 won in an unusually good quarter |
 
-- **Panic night** (`python night.py panic`, start by 9:20 New York). It is one when at least 2% of the stocks trading ≥$50M/day (price ≥$5) are down 10%+ over 5 days and open 2%+ lower. Buy with equal money the 3 deepest opening gaps among those trading ≥$150M/day, price ≥$6.67, down 3%+ yesterday, opening 3%+ lower, ATR(14) ≤11%. Buy by 9:35 New York, sell everything at 9:35 the next trading day; tested without a stop. 2025–26 after Dime's fees: 64% of nights won, +1.7% a night, average loss −5.1%, worst −11.2%. Rules chosen on 2016–21 alone made +0.67% a night on 2022–26, so expect less than the table.
+- **Panic night** (`python night.py panic`, start by 9:20 New York). Counts the stocks trading ≥$50M/day (price ≥$5) that are down 10%+ over 5 days and open 2%+ lower.
+  - `PANIC NIGHT`, at least 2% of them: buy with equal money the 3 deepest opening gaps among those trading ≥$150M/day, price ≥$6.67, down 3%+ yesterday, opening 3%+ lower, ATR(14) ≤11%.
+  - `DROP NIGHT`, 0.3–2% and the Nasdaq (QQQ) opens lower: buy 1 stock, the widest ATR(14) (≤11%) among those trading ≥$150M/day, price ≥$6.67, down 5%+ over 5 days, opening 1%+ lower and 1–6 points further down than the average of the 15 stocks it moves most like. A stock 6+ points below its group has bad news of its own and tended to keep falling.
+  - Buy by 9:45 New York; at 10:00 the edge is gone. Look twice a night, at 9:31 and 11:28 (`python night.py sell NIGHT TICKER=PAID`): sell a stock once it is 1%+ above the buying price, and whatever is left at 11:28 on the 3rd night after the buy. No new buy while anything is still held. No stop: selling at −8% or −12% cut the average.
+  - Tested after Dime's fees (Feb 2024–28 Dec 2026, one account, whole market): 115 trades, 77% won, +1.27% a trade (average win +3.5%, average loss −6.0%, worst −19%), deepest fall of the account −27%, 23 of 35 months up. PANIC NIGHT +2.6% (23 trades), DROP NIGHT +0.9% (92 trades, not significant by itself in this window: t 1.7). With only the stocks in `liquid_stocks.txt`: +0.99%, 1.59 won per 1 lost, fall −35%.
+  - Ten years with opening prices only (sell at the first open in profit, 3rd night at the latest): about 31 trades a year, +1.8% a trade, 75% won, deepest fall −52%, 2022 lost 16%. If the true edge is half of what was measured, 30 trades end in profit 71% of the time; if there is none, 45%.
+  - The rule was picked from about 22,000 variants. All of them made money in 2021–26 on nights with 0.3%+ falling, and picking each year's rule from earlier years only still made +1.4 to +1.7% a trade in 2019–26, so it is not one lucky variant. Companies that vanished were included for 2022–mid-2025 only (−0.05% a trade).
+  - `night.py` replayed on past nights: same stocks as the test on 36 of 39 panic nights and 100 of 111 drop nights.
 - **Overnight** (`python night.py overnight`, start by 11:20 New York). Among stocks trading ≥$300M/day at ≥$6.67, buy the 3 that have risen most from today's open at 11:30 New York and sell them at the next open. +0.37% a night before fees over 2 years, −0.8% over the last 60 nights. The script prints that 60-night average as SCORE; nights with it above 0 made +0.50%, the others −0.43%. Over 10 years (bought at the close) the others still made +0.25%, so the score is a brake, not a forecast.
-- `night.py` replayed on past nights gives the tested picks: panic 117 of 119 (2024–26), overnight 2,145 of 2,181 (2 years).
-- The same money can only be in one plan: after buying on a panic night, take no breakout trade.
+- `night.py` replayed on past nights gives the tested overnight picks: 2,145 of 2,181 (2 years).
+- The same money can only be in one plan: after buying on a panic night, take no breakout trade until everything is sold.
+- **Trading every night does not work.** 99 factors together (own moves, gap, volume, sector group, index and VIX moves, rates, dollar, oil, gold, bitcoin, Asian markets, calendar) in a model trained on earlier years only, one stock forced every night of 2018–26: −0.06% a night sold at the next open, +0.14–0.18% sold at the first open in profit. What mattered, strongest first: opening gap minus the group's gap, the group's gap, a lower index open, a big 5-day fall, a high 1-year return (overnight). Volume, price level and nearness to the 1-year high did not. Analyst ratings and upcoming earnings dates were not tested.
 
 ## Sizing and fees
 
