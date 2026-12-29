@@ -88,6 +88,7 @@ python night.py --test      # ทดสอบโปรแกรม ไม่ต�
 | `night.py` | แผนที่ใช้อยู่ มีคำสั่ง `panic` กับ `overnight` ของแผนที่ทดสอบแล้วแต่ไม่ได้ใช้ด้วย |
 | `liquid_stocks.txt` | บริษัทที่ซื้อขายกันวันละ 30 ล้านดอลลาร์ขึ้นไป เรียงจากมากไปน้อย |
 | `.claude/skills/momentum-trading/SKILL.md` | กติกาละเอียด ผลทดสอบทุกแบบ และสิ่งที่ลองแล้วไม่ช่วย (ภาษาอังกฤษ) |
+| `.claude/skills/momentum-trading/email.html` | แบบของอีเมลคำสั่ง: ซื้ออะไร กี่โมง ราคาเท่าไหร่ ขายเมื่อไหร่ |
 | `momentum_scanner.py`, `backtest.py`, `watch.py`, `watch_break.py` | แผนเก่า |
 
 ## แผนเก่า

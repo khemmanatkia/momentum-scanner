@@ -11,7 +11,7 @@ Answer in Thai, short, with tables. Every answer that touches buying or selling 
 
 ## The plan in use (since 29 Dec 2026)
 
-One email a night at 08:41 New York (20:41 Thai in winter), built from `python night.py dip POT` (POT = cash plus what is held, in dollars). The user does everything at 21:35 Thai (20:35 in summer), in this order: sell, SOXL, buy the stock. No scan, no breakout emails, no watchers. Only closing prices decide, so the evening before the open is early enough; a run before 12:00 Thai still shows the day before.
+One email a night at 08:41 New York (20:41 Thai in winter), built from `python night.py dip POT` (POT = cash plus what is held, in dollars) and laid out as in `email.html` beside this file. The user does everything at 21:35 Thai (20:35 in summer), in this order: sell, SOXL, buy the stock. No scan, no breakout emails, no watchers. Only closing prices decide, so the evening before the open is early enough; a run before 12:00 Thai still shows the day before.
 
 | Part | Buy | Sell | Money |
 |---|---|---|---|
