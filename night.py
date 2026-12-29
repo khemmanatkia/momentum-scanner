@@ -62,10 +62,11 @@ def dip_plan(c, v, start=START):
     rise, rsi = c / c.shift(126), 100 * up / (up + down)
     usable = (traded >= 500e6) & (c >= 6.67) & ~bounced
     dip = usable & (rsi < 15) & rise.ge((q > q.shift(3)).map({False: 1.3, True: 1.5}), axis=0)  # up 30% in 6 months, 50% when the market has been rising
-    small_dip = usable & (rsi < 50) & (rise >= 1.3)  # for nights that would have no order
+    small_dip = usable & (rsi < 50) & (rise > 0)  # for nights that would have no order; rise is empty in a stock's first 6 months
+    strong_dip = small_dip & (rise >= 1.3)
     day = (c / c.shift(1) - 1).where(traded.shift(1).rank(axis=1, ascending=False) <= 200)
     strong = (day.where(rise.shift(1) >= 1.3).mean(axis=1) - day.mean(axis=1)).rolling(5).sum() * 100  # the strong stocks as a group against all big stocks, 5 days
-    held, parts = {}, 0  # stock: (the night it was bought, was it an extra trade); parts in SOXL
+    held, parts = {}, 0  # stock: (the night it was bought, the kind of trade); parts in SOXL
     for i in range(c.index.searchsorted(pd.Timestamp(start)) - 1, len(c)):
         sell = [t for t, (k, _) in held.items() if bounced[t].iloc[i] or i - k >= 10]
         keep = {t: k for t, k in held.items() if t not in sell}
@@ -76,13 +77,14 @@ def dip_plan(c, v, start=START):
             soxl, free = "BUY", free - want
         parts = int(want or parts * (soxl == "HOLD"))
         best = lambda m: [*traded.iloc[i][m.iloc[i]].drop([*held], errors="ignore").nlargest(1).index]
-        extras = sum(x for _, x in keep.values())
-        buy = best(dip) if strong.iloc[i] < 0 and free and len(keep) - extras < 4 else []
-        extra = not (sell or buy or soxl in ("BUY", "SELL")) and free > 0 and extras < 2
-        if extra:
-            buy = best(small_dip)
-        held = keep | {t: (i, extra) for t in buy}
-    return {"soxl": soxl, "parts": parts, "sell": sell, "buy": buy, "extra": extra, "hold": [*keep], "strong": strong.iloc[-1]}
+        kinds, kind = [x for _, x in keep.values()], "normal"
+        buy = best(dip) if strong.iloc[i] < 0 and free and kinds.count("normal") < 4 else []
+        if not (sell or buy or soxl in ("BUY", "SELL")) and free:  # an extra trade: a strong stock, 2 at most, or else any big one
+            kind, buy = "strong", best(strong_dip) if kinds.count("strong") < 2 else []
+            if not buy:
+                kind, buy = "big", best(small_dip)
+        held = keep | {t: (i, kind) for t in buy}
+    return {"soxl": soxl, "parts": parts, "sell": sell, "buy": buy, "extra": kind != "normal", "hold": [*keep], "strong": strong.iloc[-1]}
 
 
 def all_pages(ask, pauses=(5, 20, 60)):
@@ -280,6 +282,12 @@ def _self_test():
     c.iloc[-1, 0] = 101
     plan = dip_plan(c, v, days[-2])
     assert plan["buy"] == ["UP"] and plan["extra"]  # not a normal trade any more, but the night has no other order
+    c.loc[days[-4]:, "FLAT"] = 98.0
+    assert dip_plan(c, v, days[-2])["buy"] == ["UP"]  # FLAT dipped too and is traded more, but a strong stock comes first
+    none = c.assign(UP=[100 + k * 0.1 for k in range(len(c))])
+    plan = dip_plan(none, v, days[-2])
+    assert plan["buy"] == ["FLAT"] and plan["extra"], plan  # no strong stock fits: any big one that dipped
+    assert dip_plan(none.assign(FLAT=c["FLAT"].where(c.index >= days[60])), v, days[-2])["buy"] == []  # on the market for less than 6 months
     c.iloc[-1, 0] = 99
     plan = dip_plan(c, v, days[-2])
     assert (plan["soxl"], plan["parts"], plan["buy"]) == ("BUY", 5, []), plan  # SOXL took all the money
