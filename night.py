@@ -1,6 +1,6 @@
 """Plans next to the breakout scan.
 
-    python night.py dip                  # before the open: buy, hold or sell the chip fund SOXL tonight, and the stock for the small trade
+    python night.py dip                  # before the open: what to buy, hold and sell tonight (chip fund SOXL + strong stocks after a dip)
     python night.py panic                # from 8:57 New York: has the market fallen enough tonight, and what to buy right after the open
     python night.py overnight            # from 11:20 New York: the 3 strongest big stocks, to hold until tomorrow's open
     python night.py --test               # self-check (no internet)
@@ -19,6 +19,7 @@ from watch import NY
 
 # shortcut: fixed list of the stocks that traded >= $30M/day in December 2026, biggest first; rebuild it every 2-3 months
 LIST = pathlib.Path(__file__).with_name("liquid_stocks.txt")
+START = "2026-12-29"  # the dip plan's first night; its stocks are replayed from here, so nothing has to be stored
 PANIC_PCT = 2.0  # % of liquid stocks that must be down 10%+ in 5 days AND trade 2%+ lower before the open
 
 
@@ -48,13 +49,34 @@ def panic_picks(s, now):
     return len(fall) / len(big) * 100, pick.nsmallest(3, "gap")
 
 
-def dip_plan(c, v):
-    """c, v: daily closes and volumes up to yesterday, QQQ included. (what to do with SOXL tonight, QQQ's last day in %, the stock for the small trade)"""
-    q = c["QQQ"].pct_change().tail(2) * 100
-    act = {(False, True): "BUY", (True, True): "HOLD", (True, False): "SELL", (False, False): "NOTHING"}[tuple(q < 0)]
-    c = c.drop(columns="QQQ")
-    strong = (c.iloc[-1] >= 1.5 * c.iloc[-127]) & (c.iloc[-1] >= 6.67)  # up 50%+ in 6 months
-    return act, q.iloc[-1], (c * v[c.columns]).tail(20).mean()[strong].nlargest(1).index[0]
+def dip_plan(c, v, start=START):
+    """c, v: daily closes and volumes up to yesterday, QQQ included. What to do tonight, found by replaying every night since start."""
+    q, c = c["QQQ"], c.drop(columns=["QQQ", "SOXL", "TIP", "^VIX"], errors="ignore")
+    v, move, fell = v[c.columns], c.diff(), q.diff() < 0
+    up, down = (m.clip(lower=0).ewm(alpha=0.5, min_periods=5).mean() for m in (move, -move))
+    traded, bounced = (c * v).rolling(20, min_periods=16).mean(), c > c.rolling(5, min_periods=4).mean()
+    rise, rsi = c / c.shift(126), 100 * up / (up + down)
+    usable = (traded >= 500e6) & (c >= 6.67) & ~bounced
+    dip = usable & (rsi < 15) & rise.ge((q > q.shift(3)).map({False: 1.3, True: 1.5}), axis=0)  # up 30% in 6 months, 50% when the market has been rising
+    small_dip = usable & (rsi < 50) & (rise >= 1.3)  # for nights that would have no order
+    held = {}  # stock: (the night it was bought, was it an extra trade)
+    for i in range(c.index.searchsorted(pd.Timestamp(start)) - 1, len(c)):
+        soxl = {(False, True): "BUY", (True, True): "HOLD", (True, False): "SELL", (False, False): "NOTHING"}[tuple(fell.iloc[i - 1:i + 1])]
+        sell = [t for t, (k, _) in held.items() if bounced[t].iloc[i] or i - k >= 10]
+        keep = {t: k for t, k in held.items() if t not in sell}
+        best = lambda m: [*traded.iloc[i][m.iloc[i]].drop([*held], errors="ignore").nlargest(1).index]
+        extras = sum(x for _, x in keep.values())
+        buy = best(dip) if len(keep) - extras < 4 else []
+        extra = not (sell or buy or soxl in ("BUY", "SELL")) and extras < 2
+        if extra:
+            buy = best(small_dip)
+        held = keep | {t: (i, extra) for t in buy}
+    return {"soxl": soxl, "sell": sell, "buy": buy, "hold": [*keep]}
+
+
+def soxl_share(vix, tip):
+    """Share of the money for a new SOXL trade. tip: closes of the inflation-protected bond fund; it falls when interest rates after inflation rise, and SOXL has not paid then."""
+    return 1 / 8 if tip.iloc[-1] < tip.iloc[-61] else 1 / 2 if vix.iloc[-1] >= 20 else 1 / 4
 
 
 def past_nights(d, h):
@@ -122,9 +144,13 @@ def panic():
 
 
 def dip():
-    d = daily(400, "9mo", ("QQQ",))
-    act, q, small = dip_plan(d["Close"].assign(QQQ=d["Adj Close"]["QQQ"]), d["Volume"])  # adjusted: a dividend is not a fall
-    print(f"QQQ closed {q:+.2f}% on {d.index[-1]:%a %d %b}. SOXL tonight: {act}. Small trade when SOXL is not bought: {small} (last close {d['Close'][small].iloc[-1]:.2f})")
+    d = daily(700, "2y", ("QQQ", "SOXL", "TIP", "^VIX"))  # shortcut: 2 years reach back to START until mid-2028, then move START forward
+    c = d["Close"].assign(QQQ=d["Adj Close"]["QQQ"])  # adjusted: a dividend is not a fall
+    p, vix, tip = dip_plan(c, d["Volume"]), c["^VIX"].dropna(), d["Adj Close"]["TIP"].dropna()
+    print(f"QQQ closed {(c['QQQ'].iloc[-1] / c['QQQ'].iloc[-2] - 1) * 100:+.2f}% on {c.index[-1]:%a %d %b}")
+    print(f"SOXL tonight: {p['soxl']} (last close {c['SOXL'].iloc[-1]:.2f}). A new trade gets {soxl_share(vix, tip):.1%} of the money: VIX {vix.iloc[-1]:.1f}, TIP {(tip.iloc[-1] / tip.iloc[-61] - 1) * 100:+.1f}% in 60 days")
+    for what in ("sell", "buy", "hold"):
+        print(f"{what.upper()} stocks: {', '.join(f'{t} (last close {c[t].iloc[-1]:.2f})' for t in p[what]) or 'none'}")
 
 
 def overnight():
@@ -156,13 +182,30 @@ def _self_test():
     pct, pick = panic_picks(s, pd.Series({"S0": 40.0, "S1": 38.0, "S2": 41.0, "S3": 21.0, "S9": 40.0}))
     assert pct == 3.0 and list(pick.index) == ["S1", "S0"], (pct, pick)  # S2 is only 2.4% lower, S3 was split 2:1, S9 never fell before today
     assert panic_picks(s, pd.Series({"S0": 40.0}))[0] == 1.0
-    # dip: only the last two QQQ closes decide; the small trade is the most traded stock that is up 50%+ in 6 months
-    c = pd.DataFrame({"QQQ": 100.0, "BIG": 100.0, "UP": 100.0, "UP2": 100.0, "PENNY": 2.0}, index=pd.date_range("2026-01-01", periods=140, freq="B"))
-    c.iloc[-1, 2:] = [160.0, 200.0, 5.0]
-    v = c * 0 + [9e6, 9e6, 3e6, 2e6, 9e9]
+    # dip: SOXL follows the last two QQQ closes; a strong, heavily traded stock is bought after a dip and sold once it is back over its 5-day average
+    days = pd.date_range("2026-01-01", periods=145, freq="B")
+    c = pd.DataFrame({"QQQ": 100.0, "BIG": 100.0, "UP": 100.0, "UP2": 100.0, "FLAT": 100.0}, index=days)
+    for t, last in {"UP": 170, "UP2": 160, "BIG": 160}.items():
+        c.loc[days[60:], t] = [last + k * 0.1 for k in range(85)]
+    c.loc[days[-4], ["UP", "UP2"]] *= 0.95
+    c.loc[days[-3], ["UP", "UP2"]] *= 0.9
+    v = c * 0 + [9e6, 9e6, 5e6, 4e6, 9e6]
     for last3, act in {(100, 101, 99): "BUY", (100, 99, 98): "HOLD", (100, 99, 99.5): "SELL", (100, 101, 101): "NOTHING"}.items():
         c.iloc[-3:, 0] = last3
-        assert dip_plan(c, v)[::2] == (act, "UP"), (last3, dip_plan(c, v))
+        assert dip_plan(c, v, days[-1])["soxl"] == act, last3
+    first = dip_plan(c.iloc[:-2], v.iloc[:-2], days[-2])
+    assert (first["buy"], first["sell"], first["hold"]) == (["UP"], [], []), first  # BIG did not dip, FLAT never rose, UP2 is traded less
+    after = dip_plan(c.iloc[:-1], v.iloc[:-1], days[-2])  # both stocks are back over their 5-day average
+    assert (after["buy"], after["sell"], after["hold"]) == ([], ["UP"], []), after
+    c = c.iloc[:-2][["QQQ", "UP"]].copy()
+    c.loc[days[60]:, "UP"] *= 0.85  # up 36% in 6 months: enough only while the market is not rising
+    assert dip_plan(c, v, days[-2])["buy"] == ["UP"]
+    c.iloc[-1, 0] = 101
+    assert dip_plan(c, v, days[-2])["buy"] == ["UP"]  # not a normal trade any more, but the night has no other order, so it is the extra one
+    c.iloc[-2, 0] = 99
+    assert dip_plan(c, v, days[-2])["buy"] == []  # SOXL is sold that night: no extra trade
+    tip = pd.Series([100.0] * 60 + [101.0])
+    assert [soxl_share(pd.Series([v]), t) for v, t in ((25, tip), (15, tip), (25, 100 / tip))] == [1 / 2, 1 / 4, 1 / 8]
     # overnight: A, B, C lead at 11:30 and are sold at the next open; Z is bigger but too thinly traded
     names, two = list("ABCDZ"), pd.date_range("2026-03-02", periods=25, freq="B")
     px = pd.DataFrame(100.0, index=two, columns=names)
