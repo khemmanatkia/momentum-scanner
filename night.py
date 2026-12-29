@@ -51,10 +51,10 @@ def panic_picks(s, now):
 
 
 def dip_plan(c, v, start=START):
-    """c, v: daily closes and volumes up to yesterday; c also holds QQQ, TIP and ^VIX. What to do tonight, found by replaying every night since start.
-    The money is 5 parts: a stock takes 1, SOXL 2 or 3. Smaller orders lose their profit to Dime's fee."""
-    q, tip, vix = c["QQQ"], c["TIP"].ffill(), c["^VIX"].ffill()
-    size = (2 + (vix >= 20)).where(tip >= tip.shift(60), 0)  # parts for SOXL: more in fear, none while interest rates after inflation rise (TIP falls)
+    """c, v: daily closes and volumes up to yesterday; c also holds QQQ and TIP. What to do tonight, found by replaying every night since start.
+    The money is 5 parts: a stock takes 1, SOXL all that are free (the user's choice, 29 Dec 2026)."""
+    q, tip = c["QQQ"], c["TIP"].ffill()
+    rates_ok = tip >= tip.shift(60)  # no SOXL while interest rates after inflation rise (TIP falls)
     c = c.drop(columns=["QQQ", "SOXL", "TIP", "^VIX"], errors="ignore")
     v, move, fell = v[c.columns], c.diff(), q.diff() < 0
     up, down = (m.clip(lower=0).ewm(alpha=0.5, min_periods=5).mean() for m in (move, -move))
@@ -71,7 +71,7 @@ def dip_plan(c, v, start=START):
         keep = {t: k for t, k in held.items() if t not in sell}
         soxl = "NOTHING" if not parts else "HOLD" if fell.iloc[i] else "SELL"
         free = 5 - len(keep) - parts * (soxl == "HOLD")
-        want = min(size.iloc[i], free) if fell.iloc[i] and not fell.iloc[i - 1] and not parts else 0
+        want = free if rates_ok.iloc[i] and fell.iloc[i] and not fell.iloc[i - 1] and not parts else 0
         if want:
             soxl, free = "BUY", free - want
         parts = int(want or parts * (soxl == "HOLD"))
@@ -83,13 +83,6 @@ def dip_plan(c, v, start=START):
             buy = best(small_dip)
         held = keep | {t: (i, extra) for t in buy}
     return {"soxl": soxl, "parts": parts, "sell": sell, "buy": buy, "extra": extra, "hold": [*keep], "strong": strong.iloc[-1]}
-
-
-def dollars(parts, pot):
-    """Dime takes a cent for every $6.67 begun, so an order less than $2 above such a step is cut back to it."""
-    x = parts * pot / 5
-    step = x // 6.6 * 6.6
-    return step if step and x - step < 2 else x
 
 
 def all_pages(ask, pauses=(5, 20, 60)):
@@ -116,7 +109,7 @@ def biggest(rows):
 
 def same_position(c, v, old, new, start=START):
     """dip_plan() replays every night with today's list. Does it say the same is held tonight with both lists?"""
-    a, b = (dip_plan(c[c.columns.intersection([*names, "QQQ", "TIP", "^VIX"])], v, start) for names in (old, new))
+    a, b = (dip_plan(c[c.columns.intersection([*names, "QQQ", "TIP"])], v, start) for names in (old, new))
     return all((a[k], {*a["sell"], *a["hold"]}) == (b[k], {*b["sell"], *b["hold"]}) for k in ("soxl", "parts"))
 
 
@@ -197,9 +190,9 @@ def dip(pot):
     c, v = dip_prices(listed(700))
     p, vix, tip = dip_plan(c, v), c["^VIX"].dropna(), c["TIP"].dropna()
     print(f"QQQ closed {(c['QQQ'].iloc[-1] / c['QQQ'].iloc[-2] - 1) * 100:+.2f}% on {c.index[-1]:%a %d %b}, VIX {vix.iloc[-1]:.1f}, TIP {(tip.iloc[-1] / tip.iloc[-61] - 1) * 100:+.1f}% in 60 days, strong stocks {p['strong']:+.1f}% against all big stocks in 5 days")
-    print(f"SOXL: {p['soxl']}{f' {p['parts']} parts, ${dollars(p['parts'], pot):.1f}' if p['soxl'] == 'BUY' else ''} (last close {c['SOXL'].iloc[-1]:.2f})")
+    print(f"SOXL: {p['soxl']}{f' {p['parts']} parts, ${p['parts'] * pot / 5:.2f}' if p['soxl'] == 'BUY' else ''} (last close {c['SOXL'].iloc[-1]:.2f})")
     for what in ("sell", "buy", "hold"):
-        print(f"{what.upper()} stocks: {', '.join(f'{t} (last close {c[t].iloc[-1]:.2f})' for t in p[what]) or 'none'}{f', ${dollars(1, pot):.1f}' + ' (extra trade)' * p['extra'] if what == 'buy' and p['buy'] else ''}")
+        print(f"{what.upper()} stocks: {', '.join(f'{t} (last close {c[t].iloc[-1]:.2f})' for t in p[what]) or 'none'}{f', ${pot / 5:.2f}' + ' (extra trade)' * p['extra'] if what == 'buy' and p['buy'] else ''}")
 
 
 def refresh():
@@ -255,14 +248,17 @@ def _self_test():
     c.loc[days[-4], ["UP", "UP2"]] *= 0.95
     c.loc[days[-3], ["UP", "UP2"]] *= 0.9
     v = c * 0 + [9e6, 9e6, 5e6, 4e6, 9e6, 0, 0]
-    for last3, act in {(100, 101, 99): ("BUY", 2), (100, 99, 98): ("HOLD", 2), (100, 99, 99.5): ("SELL", 0), (100, 101, 101): ("NOTHING", 0)}.items():
+    for last3, act in {(100, 101, 99): ("BUY", 5), (100, 99, 98): ("HOLD", 5), (100, 99, 99.5): ("SELL", 0), (100, 101, 101): ("NOTHING", 0)}.items():
         c.iloc[-3:, 0] = last3
         plan = dip_plan(c, v, days[-2])
         assert (plan["soxl"], plan["parts"]) == act, last3
     c.iloc[-3:, 0] = (100, 101, 99)
-    assert dip_plan(c.assign(**{"^VIX": 25.0}), v, days[-2])["parts"] == 3  # fear: more money
+    low = c.copy()
+    low.loc[days[-2]:, "UP"] *= 0.8
+    low.iloc[-3:, 0] = (100, 101, 99)
+    plan = dip_plan(low, v, days[-2])
+    assert (plan["soxl"], plan["parts"], plan["hold"], plan["buy"]) == ("BUY", 4, ["UP"], []), plan  # a stock is still held: SOXL takes all the money that is left
     assert dip_plan(c.assign(TIP=[100.0] * 144 + [99.0]), v, days[-2])["soxl"] == "NOTHING"  # rates rise: none
-    assert [round(dollars(n, 32.28), 1) for n in (1, 2, 3)] == [6.5, 12.9, 19.4] and [round(dollars(n, 36), 1) for n in (1, 2)] == [6.6, 13.2] and round(dollars(1, 100), 1) == 19.8
     first = dip_plan(c.iloc[:-2], v.iloc[:-2], days[-2])
     assert (first["buy"], first["extra"], first["sell"], first["hold"]) == (["UP"], False, [], []), first  # BIG did not dip, FLAT never rose, UP2 is traded less
     assert first["strong"] < 0 < dip_plan(c.iloc[:-5], v.iloc[:-5], days[-6])["strong"]  # the strong ones fell just now; before that they rose more than FLAT
@@ -285,7 +281,11 @@ def _self_test():
     plan = dip_plan(c, v, days[-2])
     assert plan["buy"] == ["UP"] and plan["extra"]  # not a normal trade any more, but the night has no other order
     c.iloc[-1, 0] = 99
-    assert dip_plan(c, v, days[-2])["buy"] == ["UP"]  # QQQ keeps falling, SOXL was not bought: a normal trade
+    plan = dip_plan(c, v, days[-2])
+    assert (plan["soxl"], plan["parts"], plan["buy"]) == ("BUY", 5, []), plan  # SOXL took all the money
+    c.iloc[-3:, 0] = (98, 98, 99)
+    plan = dip_plan(c, v, days[-2])
+    assert (plan["soxl"], plan["buy"], plan["extra"]) == ("NOTHING", ["UP"], False), plan  # QQQ is below its close of 3 days ago: up 36% is enough for a normal trade
     # overnight: A, B, C lead at 11:30 and are sold at the next open; Z is bigger but too thinly traded
     names, two = list("ABCDZ"), pd.date_range("2026-03-02", periods=25, freq="B")
     px = pd.DataFrame(100.0, index=two, columns=names)
