@@ -22,6 +22,7 @@ from watch import NY
 LIST = pathlib.Path(__file__).with_name("liquid_stocks.txt")
 START = "2026-12-29"  # the dip plan's first night; its stocks are replayed from here, so nothing has to be stored
 FUND = "USD"  # ProShares Ultra Semiconductors, 2x chip stocks (not dollars); SOXL until 29 Dec 2026, but Webull refuses 3x funds for this account
+WHOLE_ONLY = ["COIN"]  # Webull takes no order for a part of these shares (get_instruments: fractionable false; 1 of the 301 biggest on 29 Dec 2026)
 PANIC_PCT = 2.0  # % of liquid stocks that must be down 10%+ in 5 days AND trade 2%+ lower before the open
 
 
@@ -61,7 +62,7 @@ def dip_plan(c, v, start=START):
     up, down = (m.clip(lower=0).ewm(alpha=0.5, min_periods=5).mean() for m in (move, -move))
     traded, bounced = (c * v).rolling(20, min_periods=16).mean(), c > c.rolling(5, min_periods=4).mean()
     rise, rsi = c / c.shift(126), 100 * up / (up + down)
-    usable = (traded >= 500e6) & (c >= 6.67) & ~bounced
+    usable = (traded >= 500e6) & (c >= 6.67) & ~bounced & ~c.columns.isin(WHOLE_ONLY)
     dip = usable & (rsi < 15) & rise.ge((q > q.shift(3)).map({False: 1.3, True: 1.5}), axis=0)  # up 30% in 6 months, 50% when the market has been rising
     small_dip = usable & (rsi < 50) & (rise > 0)  # for nights that would have no order; rise is empty in a stock's first 6 months
     strong_dip = small_dip & (rise >= 1.3)
@@ -265,6 +266,8 @@ def _self_test():
     first = dip_plan(c.iloc[:-2], v.iloc[:-2], days[-2])
     assert (first["buy"], first["extra"], first["sell"], first["hold"]) == (["UP"], False, [], []), first  # BIG did not dip, FLAT never rose, UP2 is traded less
     assert dip_plan(c.iloc[:-2].assign(**{FUND: c["UP"]}), v.iloc[:-2].assign(**{FUND: 9e8}), days[-2])["buy"] == ["UP"]  # the chip fund itself is never bought as a stock
+    coin = [x.iloc[:-2].rename(columns={"UP": "COIN"}) for x in (c, v)]
+    assert dip_plan(*coin, days[-2])["buy"] == ["UP2"]  # Webull sells no part of a COIN share: the next stock
     assert first["strong"] < 0 < dip_plan(c.iloc[:-5], v.iloc[:-5], days[-6])["strong"]  # the strong ones fell just now; before that they rose more than FLAT
     after = dip_plan(c.iloc[:-1], v.iloc[:-1], days[-2])  # both stocks are back over their 5-day average
     assert (after["buy"], after["sell"], after["hold"]) == ([], ["UP"], []), after
