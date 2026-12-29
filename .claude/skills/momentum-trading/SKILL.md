@@ -5,7 +5,7 @@ description: Momentum (หุ้นซิ่ง) day-trading workflow for this r
 
 # Momentum day trading with this scanner
 
-The user trades US small/mid caps from Thailand through the Dime! app, usually from a phone, in Thai.
+The user trades US stocks from Thailand, usually from a phone, in Thai: in the Webull Thailand app since 29 Dec 2026, in Dime! before that (see "Webull" below).
 Answer in Thai, short, with tables. Every answer that touches buying or selling ends with
 "ไม่ใช่คำแนะนำการลงทุน", because this is a personal tool, not advice.
 
@@ -34,7 +34,7 @@ Test: every night from 20 Oct 2016 to 28 Dec 2026, whole market with vanished st
 
 - The whole pot: +44% a year (+41 / +46%), deepest fall −35% (March 2020), 25 months below an old peak, months up 62%, worst month −19%, worst year 2022 (−19%). Nights up 44%, down 36%, worst −16%. On 32 USD that is about 34 THB a month; expect half of it. Worst single trade: a stock −48% (a tenth of the pot), SOXL −33% (13% of the pot). Longest losing run 7. An order on 4.2 nights a week; 81% of the weeks have 4 or more, 55% all 5. No plan wins every night: say so.
 - Nearly all of the profit comes from SOXL. The user wants an order almost every night and wins above losses (29 Dec 2026: "จะลงทุกวันให้ได้"), which is the only reason for the extra trade: it breaks even at best. Without it +49% a year, −32%, 1.72 won per 1 lost, but 3.2 nights a week.
-- Other sizes with the real fee (a year, deepest fall, won per 1 lost): the first version with an eighth or a sixteenth of the pot per stock +26%, −33%, 1.41 (its stock part lost money); SOXL 1 / 2 parts +29%, −31%, 1.47; 2 / 5 parts +55%, −35%, 1.66; 3 / 5 parts +64%, −40%, 1.67; also 1 part while rates rise +41%, −49%, 1.45; stocks bought whatever the strong group did +33%, −50%, 1.39; 4 parts +44%, −50%, 1.48. A bigger pot pays a smaller share in fees: 62 USD +47%, 100 USD +49%, 300 USD +51% a year. Bought at the opening price instead of 21:35: +37%.
+- Other sizes with the real fee (a year, deepest fall, won per 1 lost): the first version with an eighth or a sixteenth of the pot per stock +26%, −33%, 1.41 (its stock part lost money); SOXL 1 / 2 parts +29%, −31%, 1.47; 2 / 5 parts +55%, −35%, 1.66; 3 / 5 parts +64%, −40%, 1.67; also 1 part while rates rise +41%, −49%, 1.45; stocks bought whatever the strong group did +33%, −50%, 1.39; 4 parts +44%, −50%, 1.48. A bigger pot pays a smaller share in fees: 62 USD +47%, 100 USD +49%, 300 USD +51% a year. Time of the orders (a year): at the opening price +37%, 21:35 +44%, SOXL at 21:40 +43%, 21:45 +42%, 22:00 +39%, 22:30 +35%; for the stocks the minute makes no difference (within 0.05% from 21:30 to 23:00). So never before the open, and SOXL by 21:45.
 - The next three points were measured with a flat 0.35% a round trip. Not the market in disguise: on the same nights a random strong stock below its 5-day average made −0.02% against the normal dips (0 of 120 random sets as good) and +0.32% against the extra trades (3 of 40 as good). Bought one night late the normal dips still made +0.31%.
 - Other years: the stock rule made +0.77% a trade in 2000–2016 (1,110 trades, 1.52 won per 1 lost) and the extra trade +0.22% (1.17); Yahoo prices, so vanished companies are missing. SOXL with the same money every time did not work before 2016 (three times the chip index: −0.84% a round in 2000–02, −0.37% in 2003–07, +0.44% in 2008–09, −0.02% in 2010–15); with the interest rate and VIX rules it made +0.3% in 2004–2016 (1.13 won per 1 lost). The size rules were picked with those years in view, so the future will be weaker than the table.
 - SOXL by the size of QQQ's first fall, VIX under 20: under 0.5% +0.62% a round (58% won), 0.5% or more +1.49% (68%). Leaving the small falls out made less in total (+38% a year). Bought on the second night of a fall it still made +1.86% (165 rounds), so a missed first night can be made up.
@@ -57,6 +57,18 @@ Test: every night from 20 Oct 2016 to 28 Dec 2026, whole market with vanished st
 - **Short selling** (FINRA's daily files, August 2018 on): among all strong stocks below their 5-day average, those whose share of volume sold short was above their own 20-day average made 0.52% a trade less than the others of the same night (t −4.5; −0.70% in 2018–21, −0.42% in 2022–26). On the plan's own trades the gain is small and unsure: 19 settings of a filter gave +46 to +52% a year against +46%. Not adopted while the pot is small: about 4 THB a month, against dozens of downloads a night and a replay that changes when a file is missing. Look at it again when the pot is above about $300.
 - Put/call ratio (Cboe, the free files end in October 2019): high is fear again (dips +0.70% against 0.00% in 2006–16), nothing steady in 2016–19.
 - Not testable with the data at hand: earnings dates (Nasdaq's site does not answer automated requests), insider trades (the SEC wants contact details in every request, so none were sent), actual against forecast numbers, EPS and guidance, short interest, fund flows, futures positions, 13F holdings, dealer gamma, order book, dark pools, social media mentions, prediction markets.
+
+## Webull (since 29 Dec 2026)
+
+- The whole pot moved from Dime on 29 Dec 2026, by way of baht, for 0.3% (a dollar transfer would have cost about 650 THB). Top-ups go to Webull too, and must be exchanged to USD in the app.
+- With the Webull connector Claude reads balance, positions and fills, and prepares each order with `place_stock_instruction` (LIMIT only, whole or fractional shares, one order a call). It becomes an order only when the user confirms it in the Webull app: 21:35–21:45 Thai. Prepare only the plan's orders, each once. Fractions of a share: from $1, up to 5 decimals, MARKET or LIMIT, only in regular hours (Webull's help page), so an instruction may be refused before the open. Never write the account number into this repo.
+- Fee: 0.10% without a minimum, + 7% VAT, on a sale also the SEC fee (at least $0.01). The size steps of `dollars()` are for Dime; in Webull use pot / 5 x parts.
+- Orders without a confirmation need Webull's OpenAPI key (the user applies on the website, 1–2 working days) and a separate yes from the user with limits. The App Secret signs each request, so it cannot be a network secret: the user would enter it as an environment variable. Never ask for it in the chat.
+
+## Records (since 29 Dec 2026)
+
+- Google Sheet "Day Trader" (the user's own; its id stands in the nightly task). Dashboard and Settings work themselves out. In Trades (one row a trade) columns F, G, H, N, S and T are formulas, in Nights (one row an evening: date, pot before the orders, dollars put in, plan) E to J, all filled in down to row 1001: write exact cells, never append rows, never change an older trade.
+- iPhone widget "Day Trader" (a private artifact of the user, made with the iphone-widget-builder skill). Its source and figures are in `day-trader-widget/`, kept out of git (`.gitignore`) because this repo is public. Only `data.json` changes: the nightly task writes it after the plan email and again at 22:03 Thai when there were orders.
 
 ## The old breakout plan (switched off on 29 Dec 2026)
 
