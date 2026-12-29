@@ -11,33 +11,37 @@ Answer in Thai, short, with tables. Every answer that touches buying or selling 
 
 ## The plan in use (since 29 Dec 2026)
 
-One email a night at 08:41 New York (20:41 Thai in winter), built from `python night.py dip`. The user does everything at 21:35 Thai (20:35 in summer), in this order: sell, SOXL, buy the stock. No scan, no breakout emails, no watchers. Only closing prices decide, so the evening before the open is early enough; a run before 12:00 Thai still shows the day before.
+One email a night at 08:41 New York (20:41 Thai in winter), built from `python night.py dip POT` (POT = cash plus what is held, in dollars). The user does everything at 21:35 Thai (20:35 in summer), in this order: sell, SOXL, buy the stock. No scan, no breakout emails, no watchers. Only closing prices decide, so the evening before the open is early enough; a run before 12:00 Thai still shows the day before.
 
 | Part | Buy | Sell | Money |
 |---|---|---|---|
-| **SOXL** (3x chip fund) | the night after QQQ closed down | the night after QQQ closed up | an eighth of the pot while interest rates after inflation rise (TIP fund lower than 60 trading days ago); otherwise half when VIX closed at 20 or more, else a quarter |
-| **Strong stock after a dip** | the most traded stock (≥$500M a day, ≥$6.67) with RSI(2) under 15 and a close below its 5-day average, up 30%+ in 6 months (50%+ when QQQ is above its close of 3 days before); 1 new a night, 4 at most | the night after it closes above its 5-day average, or after 10 nights | an eighth of the pot when the strong stocks (up 30%+ in 6 months, among the 200 most traded) did worse than all 200 over the last 5 days, else a sixteenth |
-| **Extra trade**, only on a night with no other order | the same with RSI(2) under 50 and up 30%+; 2 at most on top of the 4 | the same | the same |
+| **SOXL** (3x chip fund) | the night after QQQ closed down (and the day before up) | the night after QQQ closed up | 2 parts; 3 when VIX closed at 20 or more; nothing while interest rates after inflation rise (TIP fund lower than 60 trading days ago). Fewer if fewer parts are free |
+| **Strong stock after a dip**, only when the strong stocks (up 30%+ in 6 months, among the 200 most traded) did worse than all 200 over the last 5 days | the most traded stock (≥$500M a day, ≥$6.67) with RSI(2) under 15 and a close below its 5-day average, up 30%+ in 6 months (50%+ when QQQ is above its close of 3 days before); 1 new a night, 4 at most | the night after it closes above its 5-day average, or after 10 nights | 1 part |
+| **Extra trade**, only on a night with no other order | the same with RSI(2) under 50 and up 30%+, whatever the strong group did; 2 at most | the same | 1 part |
 
-Test: every night from 20 Oct 2016 to 28 Dec 2026, whole market with vanished stocks, real 21:35 minute prices, 0.35% a round trip.
+The pot is 5 parts (about $6.5 each on $32) because of **Dime's real fee**, found on the user's receipt of 9 Dec 2026: 0.15% of the order **rounded up to a whole cent**, + 7% VAT, and about $0.01 more on a sale. A round trip costs 1.0% on $3.2, 0.52% on $6.5, 0.45% on $13, 0.42% on $19.5. The best orders sit just under $6.67, $13.33, $20 and $26.67; `dollars()` cuts an order back to such a step.
+
+Test: every night from 20 Oct 2016 to 28 Dec 2026, whole market with vanished stocks, real 21:35 minute prices, a pot kept at $32.28, the real fee and 0.02% slippage a side.
 
 | | Trades | Average | Won | Won per 1 lost |
 |---|---|---|---|---|
-| All | 1,967 | +0.73% (t 4.2) | 63% | 1.33, weighted by the money in each trade 1.70 |
-| 2016–21 / 2022–26, weighted by money | | | | 1.74 / 1.66 |
-| Strong stocks after a dip | 995 | +0.46% (t 1.8) | 62% | 1.19 |
-| Extra trades | 333 | +0.73% (t 2.5) | 66% | 1.55 |
-| Stock trades at an eighth / a sixteenth of the pot | 654 / 674 | +1.09% / −0.02% | 65% / 62% | 1.54 / 0.99 |
-| SOXL, half / quarter / eighth of the pot | 128 / 272 / 239 | +3.85% / +1.09% / −0.21% | 75% / 63% / 53% | 4.59 / 1.53 / 0.94 |
+| All | 1,469 | +0.66% (t 3.5) | 62% | 1.33, weighted by the money in each trade 1.56 |
+| 2016–21 / 2022–26, weighted by money | | | | 1.57 / 1.55 |
+| SOXL, 2 parts (VIX under 20) | 271 | +0.97% (t 2.3) | 62% | 1.47 |
+| SOXL, 3 parts (VIX 20 or more) | 128 | +3.74% (t 6.0) | 75% | 4.44 |
+| Strong stocks after a dip | 525 | +0.56% (t 1.6) | 61% | 1.24 |
+| Extra trades | 545 | −0.14% (t −0.5) | 59% | 0.93 |
 
-- The whole pot: +44% a year, deepest fall −22%, 17 months below an old peak, months up 70%, worst month −12%, worst year 2022 (−16%). On $32 that is about 34 THB a month; expect half of it. Worst single trade −48%, longest losing run 9. An order on 4.7 nights a week; 91% of the weeks have 4 or more. No plan wins every night: say so.
-- The user wants an order almost every night and wins above losses (29 Dec 2026: "จะลงทุกวันให้ได้"). That is why the extra trade exists, why stocks still get a small, break-even trade when the strong group is not weak, and why SOXL keeps a small, about break-even trade while rates rise instead of none (none: +42% a year, −22%, 3.4 nights a week, measured without the extra trade).
-- Not the market in disguise: on the same nights a random strong stock below its 5-day average made −0.02% against the normal dips (0 of 120 random sets as good) and +0.32% against the extra trades (3 of 40 as good). Bought one night late the normal dips still made +0.31%.
-- Other years: the stock rule made +0.77% a trade in 2000–2016 (1,110 trades, 1.52 won per 1 lost) and the extra trade +0.22% (1.17); Yahoo prices, so vanished companies are missing. SOXL with the same money every time did not work before 2016 (three times the chip index: −0.84% a round in 2000–02, −0.37% in 2003–07, +0.44% in 2008–09, −0.02% in 2010–15); with the sizes above it made +0.3% in 2004–2016 (1.13 won per 1 lost). The size rules were picked with those years in view, so the future will be weaker than the table.
+- The whole pot: +44% a year (+41 / +46%), deepest fall −35% (March 2020), 25 months below an old peak, months up 62%, worst month −19%, worst year 2022 (−19%). Nights up 44%, down 36%, worst −16%. On $32 that is about 34 THB a month; expect half of it. Worst single trade: a stock −48% (a tenth of the pot), SOXL −33% (13% of the pot). Longest losing run 7. An order on 4.2 nights a week; 81% of the weeks have 4 or more, 55% all 5. No plan wins every night: say so.
+- Nearly all of the profit comes from SOXL. The user wants an order almost every night and wins above losses (29 Dec 2026: "จะลงทุกวันให้ได้"), which is the only reason for the extra trade: it breaks even at best. Without it +49% a year, −32%, 1.72 won per 1 lost, but 3.2 nights a week.
+- Other sizes with the real fee (a year, deepest fall, won per 1 lost): the first version with an eighth or a sixteenth of the pot per stock +26%, −33%, 1.41 (its stock part lost money); SOXL 1 / 2 parts +29%, −31%, 1.47; 2 / 5 parts +55%, −35%, 1.66; 3 / 5 parts +64%, −40%, 1.67; also 1 part while rates rise +41%, −49%, 1.45; stocks bought whatever the strong group did +33%, −50%, 1.39; 4 parts +44%, −50%, 1.48. A bigger pot pays a smaller share in fees: $62 +47%, $100 +49%, $300 +51% a year. Bought at the opening price instead of 21:35: +37%.
+- The next three points were measured with a flat 0.35% a round trip. Not the market in disguise: on the same nights a random strong stock below its 5-day average made −0.02% against the normal dips (0 of 120 random sets as good) and +0.32% against the extra trades (3 of 40 as good). Bought one night late the normal dips still made +0.31%.
+- Other years: the stock rule made +0.77% a trade in 2000–2016 (1,110 trades, 1.52 won per 1 lost) and the extra trade +0.22% (1.17); Yahoo prices, so vanished companies are missing. SOXL with the same money every time did not work before 2016 (three times the chip index: −0.84% a round in 2000–02, −0.37% in 2003–07, +0.44% in 2008–09, −0.02% in 2010–15); with the interest rate and VIX rules it made +0.3% in 2004–2016 (1.13 won per 1 lost). The size rules were picked with those years in view, so the future will be weaker than the table.
+- SOXL by the size of QQQ's first fall, VIX under 20: under 0.5% +0.62% a round (58% won), 0.5% or more +1.49% (68%). Leaving the small falls out made less in total (+38% a year). Bought on the second night of a fall it still made +1.86% (165 rounds), so a missed first night can be made up.
 - Do not sell early or set a stop: selling the next night −0.06% a stock trade, a stop at −8% or −12% leaves +0.1%, at −20% +0.3%; targets of 3.5–5% on SOXL remove over half of its profit.
-- The live program gave the same orders and sizes as the simulation on 120 of 120 nights. It replays the plan from `START`, so nothing is stored; if the user skipped a trade, go by what they really hold.
+- The live program gave the same orders and sizes as the simulation on 188 of 192 nights; the other 4 follow from one night (13 Mar 2020) when the strong group was within 0.05% of the line. It replays the plan from `START`, so nothing is stored; if the user skipped a trade, go by what they really hold.
 
-**Factors** (on 29 Dec 2026 the user sent lists numbered up to 1,600 and wants all of them considered; many are one thing under several names, and most of the rest are company figures that change once a quarter, while a trade here lasts 1–10 nights). About 500 daily measures known the evening before, among them 380 market-wide ones, were split against the plan's own trades and against 2000–2016:
+**Factors** (on 29 Dec 2026 the user sent lists numbered up to 2,000 and wants all of them considered; many are one thing under several names, and most of the rest are company figures that change once a quarter, while a trade here lasts 1–10 nights). About 500 daily measures known the evening before, among them 380 market-wide ones, were split against the plan's own trades and against 2000–2016:
 - **The strong group's own fall helps, adopted.** Dips bought after the strong stocks did worse than all big stocks over 5 days made +0.77 / +1.48% (2000–07, 2008–16) against +0.56 / +0.10%; since 2016 +1.09% against −0.02%. All 45 settings tried in 2000–2016 and all 21 since 2016 (100–400 stocks, 2–10 days, −1 to +1%) won as much or more per 1 lost than the same size every time.
 - **Interest rates help, adopted.** SOXL rounds while the TIP fund was lower than 60 days ago: −1.24 / −0.02 / −0.16 / −0.35% (2004–10, 2010–16, 2016–21, 2022–26); otherwise +0.19 / +0.26 / +1.60 / +1.97%. All 19 settings tried (40–120 days, −1.5 to 0%, plain 10-year bonds) cut the deepest fall from −53% to between −22% and −32% at the same yearly profit.
 - **Fear helps, adopted.** SOXL after a VIX close of 20 or more was better than under 20 in all four eras. Dips pay more after the market has fallen for 3 days, hence the stricter 50% rule on other nights.
@@ -47,6 +51,7 @@ Test: every night from 20 Oct 2016 to 28 Dec 2026, whole market with vanished st
 - Leaving out the calmest stocks (daily range under 2–4%): same or less profit. Close inside the day's range, illiquidity, beta, strength without the market, jumps, skew, smooth trend, overnight part, volume trend, time since listing, money flow index, place inside the Bollinger bands, distance from the 20- and 126-day VWAP, estimated spread, gaps filled the same day: no rule that held in both eras. Wide Bollinger bands are the wide daily range again.
 - 23 kinds of nights (inflation, jobs, PMI, consumer confidence, Fed decision, minutes and dot plot, options expiry, index rebalancing, month end, earnings season, QE/QT, election, tariff months): 3 of 46 splits clear, about what luck gives. Dips bought the night before inflation (+2.55%, 46 trades) or the Fed (+3.29%, 38) are the ones to re-check with more data.
 - No steady effect: dollar, euro, pound, yen, yuan, franc, baht, bitcoin, gold, silver, copper, aluminium, natural gas, uranium, lithium, wheat, coffee, shipping, housing, REITs, mortgage, corporate and emerging bonds, loans, private credit, yield curve, Fed funds futures, volatility premium, stock-bond correlation, top-50 concentration, quality, size and low-volatility funds, software, cyber security, insurance, banks, refining margin, oil and gas curves, corn, soybeans, sugar, cotton, cattle, platinum, palladium, rare earths, nuclear, airlines, hotels, retail, cars, data centres, memory chips, private equity, merger funds, new listings, curve butterfly, bond-yield volatility, breadth against its average, SMA200, support, industry (chips +0.60% then +1.19%, energy +0.91% then −0.05%), Taiwan, Korea, Japan, China, Europe and India, today's Asian closes, own news or volume jumps, weekday, summer time.
+- Property, building, utility and telecom groups (23 funds and leading companies, lists 1,801–2,000): 7 of 132 splits of the plan's trades clear, luck gives about 5. Dips after power producers fell pay more: the strong group's own fall again.
 - Baht: the pot is in dollars. USD/THB typically moves 4.7% in a year (−23% to +22% since 2004).
 - Not testable with the data at hand: actual against forecast numbers, earnings dates, EPS and guidance, short interest, insider trades, put/call ratio, fund flows, futures positions, 13F holdings, dealer gamma, order book, dark pools, social media mentions, prediction markets.
 
@@ -145,10 +150,9 @@ The user's rules (29 Dec 2026): real money only for a plan whose wins add up to 
 ## Sizing and fees
 
 - Breakout plan: risk per trade ≤ 1–2% of the account: shares = (account × 1%) ÷ (entry − stop).
-- Dime: $0.01/share applies only under $6.67; at $6.67+ it is 0.15% per side. No minimum commission (per reviews; tell the user to confirm in the app);
-  first US trade each month free. Keep money in USD between trades to avoid FX each time.
+- Dime: 0.15% per side rounded up to a whole cent, + 7% VAT (see the plan in use); reviews mention $0.01/share under $6.67, not confirmed on Dime's own page. First US trade each month free. Keep money in USD between trades to avoid FX each time.
 - Show results in R and in both USD and THB (fetch `THB=X` from Yahoo for the rate).
-- The breakout plan loses money in the long run: don't suggest it or top-ups for it. The sizes of the plan in use are in its table. Tell the user when the pot is 25% below its highest point.
+- The breakout plan loses money in the long run: don't suggest it or top-ups for it. The sizes of the plan in use are in its table. Tell the user when the pot is 35% below its highest point.
 
 ## Answering "what if I had bought X"
 
