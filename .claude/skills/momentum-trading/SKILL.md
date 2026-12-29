@@ -65,6 +65,11 @@ Test: every night from 20 Oct 2016 to 28 Dec 2026, whole market with vanished st
 - Fee: 0.10% without a minimum, + 7% VAT, on a sale also the SEC fee (at least $0.01). The size steps of `dollars()` are for Dime; in Webull use pot / 5 x parts.
 - Orders without a confirmation need Webull's OpenAPI key (the user applies on the website, 1–2 working days) and a separate yes from the user with limits. The App Secret signs each request, so it cannot be a network secret: the user would enter it as an environment variable. Never ask for it in the chat.
 
+## Records (since 29 Dec 2026)
+
+- Google Sheet "Day Trader" (the user's own; its id stands in the nightly task). Dashboard and Settings work themselves out. In Trades (one row a trade) columns F, G, H, N, S and T are formulas, in Nights (one row an evening: date, pot before the orders, dollars put in, plan) E to J, all filled in down to row 1001: write exact cells, never append rows, never change an older trade.
+- iPhone widget "Day Trader" (a private artifact of the user, made with the iphone-widget-builder skill). Its source and figures are in `day-trader-widget/`, kept out of git (`.gitignore`) because this repo is public. Only `data.json` changes: the nightly task writes it after the plan email and again at 22:03 Thai when there were orders.
+
 ## The old breakout plan (switched off on 29 Dec 2026)
 
 Kept for questions about past trades. Use it for a new trade only if the user asks for it, and say that it loses money in the long run.
