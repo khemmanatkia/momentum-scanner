@@ -5,7 +5,7 @@ description: Momentum (หุ้นซิ่ง) day-trading workflow for this r
 
 # Momentum day trading with this scanner
 
-The user trades US stocks from Thailand, usually from a phone, in Thai: in the Dime! app until 31 Dec 2026, in Webull Thailand from 4 Jan 2027 (see "Webull" below).
+The user trades US stocks from Thailand, usually from a phone, in Thai: in the Dime! app until their money has reached Webull Thailand (see "Webull" below).
 Answer in Thai, short, with tables. Every answer that touches buying or selling ends with
 "ไม่ใช่คำแนะนำการลงทุน", because this is a personal tool, not advice.
 
@@ -58,9 +58,9 @@ Test: every night from 20 Oct 2016 to 28 Dec 2026, whole market with vanished st
 - Put/call ratio (Cboe, the free files end in October 2019): high is fear again (dips +0.70% against 0.00% in 2006–16), nothing steady in 2016–19.
 - Not testable with the data at hand: earnings dates (Nasdaq's site does not answer automated requests), insider trades (the SEC wants contact details in every request, so none were sent), actual against forecast numbers, EPS and guidance, short interest, fund flows, futures positions, 13F holdings, dealer gamma, order book, dark pools, social media mentions, prediction markets.
 
-## Webull (new buys from 4 Jan 2027)
+## Webull (takes over from Dime)
 
-- The user approved the move on 29 Dec 2026: the 1 Jan top-up goes to Webull, new buys happen there, what is still held in Dime is sold in Dime, and then that money is exchanged to baht, withdrawn and deposited in Webull (a dollar transfer out of Dime costs about 650 THB).
+- The user approved the move on 29 Dec 2026 and asked to do it at once. The orders follow the money: with USD in Webull the buys go there, until then to Dime; what is held in Dime is sold in Dime. Money leaves Dime as baht: exchange, withdraw, deposit in Webull, exchange (a dollar transfer costs about 650 THB). Top-ups go to Webull.
 - With the Webull connector Claude reads balance, positions and fills, and prepares each order with `place_stock_instruction` (LIMIT only, whole or fractional shares, one order a call). It becomes an order only when the user confirms it in the Webull app: 21:35–21:45 Thai. Prepare only the plan's orders, each once. Never write the account number into this repo.
 - Fee: 0.10% without a minimum, + 7% VAT, on a sale also the SEC fee (at least $0.01). The size steps of `dollars()` are for Dime; in Webull use pot / 5 x parts.
 - Orders without a confirmation need Webull's OpenAPI key (the user applies on the website, 1–2 working days) and a separate yes from the user with limits. The App Secret signs each request, so it cannot be a network secret: the user would enter it as an environment variable. Never ask for it in the chat.
