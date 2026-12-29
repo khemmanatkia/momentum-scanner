@@ -70,16 +70,26 @@ whatever is moving in their app; gently point out the scanner already covered ~2
 
 ## Other plans (`night.py`, 29 Dec 2026)
 
-The user's rule for real money (29 Dec 2026): only a plan whose wins add up to more than its losses after fees. All tests below: whole US market including vanished stocks, 1-minute SIP prices 2016–2026 (Alpaca), 0.35% per round trip (Dime 0.321% + slippage), decisions made only from prices known at the time.
+The user's rules (29 Dec 2026): real money only for a plan whose wins add up to more than its losses after fees, no trial period, at least 4 nights with an order a week. They turned down panic nights (that email task, which also covered the Fed evenings, is off) and Thai stocks: don't bring those up again. All tests below: whole US market including vanished stocks, 1-minute SIP prices 2016–2026 (Alpaca), 0.35% per round trip (Dime 0.321% + slippage), decisions made only from prices known at the time.
 
 | Plan | Trades | Average | Won | Won per 1 lost | Real money? |
 |---|---|---|---|---|---|
-| **Panic night**: bought 21:33 Thai, sold the next night 21:31 | 107 in 11 years | +2.93% (t 4.4) | 69% | 3.15 | Yes, about 10–17 nights a year |
+| **Chip fund after a down close** (`dip`): SOXL bought 21:35 the night after QQQ closed down, sold 21:35 the night after it closed up | 691 rounds in 11 years, 1.3 a week | +1.13% (t 3.6) | 62% | 1.47 | Offered to the user on 29 Dec 2026 with half the money; the nightly email changes only after their yes |
+| **Panic night**: bought 21:33 Thai, sold the next night 21:31 | 107 in 11 years | +2.93% (t 4.4) | 69% | 3.15 | Passed, 10–17 nights a year; declined by the user |
 | Panic night, sold the same night 23:28 | 107 | +1.10% (t 2.3) | 58% | 1.87 | Works, but earns less |
-| **Fed night**: SOXL bought 23:28 the evening before a Fed decision, sold 21:31 the next night | 88 in 11 years | +1.12% (t 2.7) | 65% | 2.28 | Yes, 7 evenings in 2027 |
+| **Fed night**: SOXL bought 23:28 the evening before a Fed decision, sold 21:31 the next night | 88 in 11 years | +1.12% (t 2.7) | 65% | 2.28 | Passed, 7 evenings in 2027; email off |
 | Breakout plan above (22:00) | 1,196 on 2,761 nights | −0.46% (±0.19) | 40% | 0.64 | Loses in the long run: only 2018 was above 0 (+0.04%), 2026 −0.17%. The 8 live trades of December 2026 came in a good quarter (+0.69% on the test) |
 | Overnight, Webull 0.10% / Dime | every night for 2 years | | | 1.02–1.05 / 0.93–0.96 | No |
 
+- **Chip fund after a down close** (`python night.py dip`, any time before the open, a few seconds). It prints BUY, HOLD (QQQ fell again), SELL or NOTHING, from the last two QQQ closes.
+  - Why: index funds bounce the day after a fall (QQQ +0.17% before fees, t 3.7; SMH +0.30%, t 4.5), and only a 3x fund makes that bigger than the 0.35% fee. The night after an up close SOXL made −0.40%.
+  - 2016–20 +1.06% a round, 2021–26 +1.18%; 9 of 11 years above 0 (2018 −0.1%, 2022 −1.4%); average win +5.6%, average loss −6.3%, worst round −33%, worst single night −26%, longest losing run 5; +0.71% without the 10 best rounds. Daily prices from before that are much weaker: +0.17% a round in 2010–18.
+  - All the money: +64% a year, deepest fall −84%. Half: +37%, −56%. For comparison, TQQQ simply held: +36%, −82% (and since 2010 holding it made more: +39% a year against +25%).
+  - A small first fall is a weak signal: under 0.5% made +0.40% a round (t 1.1), 0.5% or more +1.35% (t 3.0). Say so on such nights.
+  - Buying anywhere between 21:30 and 23:25 gives +0.95 to +1.13%. No target: selling at +3.5% leaves +0.09% a night out of +0.54%. A stop at −12% costs almost nothing, one at −5% over half of the profit.
+  - In December 2026 SOXL moved 14% on a typical day, twice its usual: the last 60 nights lost 47% with all the money, 20% with half.
+  - **Small trade** for nights without a SOXL purchase: the most traded stock (≥$6.67) that is up 50%+ in 6 months, bought 21:35, sold the next night: −0.04% a trade over 1,919 trades, so about break-even. It is there only to give an order every night (2.5 nights a week without it).
+  - Not known yet: whether Dime lists SOXL. The user has to look in the app.
 - **Panic night** (`python night.py panic`, from 8:57 New York; about a minute). Among stocks trading ≥$50M/day (price ≥$5), at least 2% must be down 10%+ over 5 days and trade 2%+ lower before the open. Then buy, with equal money, the 3 deepest gaps among those trading ≥$150M/day, price ≥$6.67, down 3%+ yesterday, trading 3%+ lower, ATR(14) ≤11%.
   - Buy by hand 21:31–21:35 Thai: 21:33 +2.9%, 21:45 +2.4%, 22:00 +2.0%, 23:28 +1.5%. Sell everything the next trading night at 21:31, whatever the price. A stop, a profit target, or waiting 2–3 nights did not do better. An open position is sold first; a new panic night can then be bought with the same money.
   - Average win +6.2%, average loss −4.4%, worst −13%; 32% of the nights made 5% or more, 13% lost 5% or more. Every year with trades ended above 0 (none in 2017), the last 30 nights +2.6%. One small account: about +30% a year, deepest fall −20%. 65 separate falls, so the average is uncertain: 95% range +1.8 to +4.1%.
@@ -88,6 +98,7 @@ The user's rule for real money (29 Dec 2026): only a plan whose wins add up to m
 - **Fed night.** The pre-Fed rise is documented by the New York Fed (Lucca and Moench); here TQQQ made +0.66% and QQQ 0.00% on the same evenings. Evenings to buy in 2027 (Thai date): 26 Jan, 16 Mar, 27 Apr, 8 Jun, 27 Jul, 14 Sep, 16 Nov (no policy decision in October or December). Holding through the decision itself adds risk, not profit.
 - **Funds instead of stocks on panic nights:** SOXL +3.3% (64% won, worst −23%), no better than the 3 stocks. Single-stock 2x funds: only half of the picks have one, their bid-ask gap costs another 0.65% a round trip, and at real quotes they made +2.2% (t 0.7, worst −40%) against +2.7% for the stocks.
 - **Trading every night does not work.** On the 2,654 nights that were not panic nights: about 860 groups of stocks (opening gap, move since the open, 5-day move, volatility; bought 21:35, 22:01 or 23:28, sold 23:28 or at the next open) gave 36 above 0, none beyond luck; a model using all signals together, one stock a night, made −0.05% sold at the next open and −0.3 to −0.5% sold the same night. Same-day options on SPY and QQQ (real prices, $0.55 + VAT a contract each way, 921 trades since March 2024) lost 2–21% a trade in 23 of 24 simple versions; the other made +4.5% (t 0.4).
+- **More every-night ideas, 29 Dec 2026, none good in both halves of the years:** 10,620 "ladders" (a stock bought every night and held 1–10 nights, picked by 31 signals or by events such as gaps, breakouts and pullbacks), 576 ways to buy at the close and sell at the open (at best +0.28% before fees), models over the whole market for 2, 3 and 5 nights, 6,336 ways to pick a leveraged sector fund (the best 20 of one half lost in the other), 60 leveraged funds on nights after an up close (none above the fee in both halves). The most traded stock among those up 50%+ in 6 months held 2 nights made +0.27% a trade (t 1.6), but its profit comes from 2020, 2023, 2024 and 2026 and it once fell 71%.
 - **Triple funds every night** (TQQQ, SQQQ, SOXL, SOXS; bought 21:35–23:00, sold 22:30, 23:30, the close or the next open; 7 signals): 2,088 rules, 206 above 0 in 2016–21, none good in both 2016–21 and 2022–26 (luck alone would give about 9). The best 25 of the first half made −0.10% in the second.
 - **Short trades inside the evening** (a model on 1-minute prices looks for the next 15, 30 or 60 minutes): the first strong signal of a night made between −0.7% and +0.4% after fees, never beyond luck.
 - **Headlines did not help** the breakout plan: 81 trades since May 2026 (the free archive starts there) made −0.2 to −0.3% with own headlines and −0.1% without.
@@ -103,7 +114,7 @@ The user's rule for real money (29 Dec 2026): only a plan whose wins add up to m
 - Dime: $0.01/share applies only under $6.67; at $6.67+ it is 0.15% per side. No minimum commission (per reviews; tell the user to confirm in the app);
   first US trade each month free. Keep money in USD between trades to avoid FX each time.
 - Show results in R and in both USD and THB (fetch `THB=X` from Yahoo for the rate).
-- The breakout plan loses money in the long run: small amounts only, and don't suggest top-ups for it. The bigger amount belongs to the panic and Fed nights below their stopping point (tell the user when trading money is down 25%).
+- The breakout plan loses money in the long run: small amounts only, and don't suggest top-ups for it. The bigger amount belongs to the chip-fund plan once the user has agreed to it, at half the money. Tell the user when trading money is down 25%.
 
 ## Answering "what if I had bought X"
 

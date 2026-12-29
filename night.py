@@ -1,5 +1,6 @@
-"""Two plans next to the breakout scan.
+"""Plans next to the breakout scan.
 
+    python night.py dip                  # before the open: buy, hold or sell the chip fund SOXL tonight, and the stock for the small trade
     python night.py panic                # from 8:57 New York: has the market fallen enough tonight, and what to buy right after the open
     python night.py overnight            # from 11:20 New York: the 3 strongest big stocks, to hold until tomorrow's open
     python night.py --test               # self-check (no internet)
@@ -45,6 +46,15 @@ def panic_picks(s, now):
     fall = big[(big["r5"] <= -10) & big["gap"].between(-50, -2, inclusive="right")]  # -50% or more: a stock split
     pick = fall[(fall["now"] >= 6.67) & (fall["dv"] >= 150e6) & (fall["r1"] <= -3) & (fall["gap"] <= -3) & (fall["atr"] <= 11)]
     return len(fall) / len(big) * 100, pick.nsmallest(3, "gap")
+
+
+def dip_plan(c, v):
+    """c, v: daily closes and volumes up to yesterday, QQQ included. (what to do with SOXL tonight, QQQ's last day in %, the stock for the small trade)"""
+    q = c["QQQ"].pct_change().tail(2) * 100
+    act = {(False, True): "BUY", (True, True): "HOLD", (True, False): "SELL", (False, False): "NOTHING"}[tuple(q < 0)]
+    c = c.drop(columns="QQQ")
+    strong = (c.iloc[-1] >= 1.5 * c.iloc[-127]) & (c.iloc[-1] >= 6.67)  # up 50%+ in 6 months
+    return act, q.iloc[-1], (c * v[c.columns]).tail(20).mean()[strong].nlargest(1).index[0]
 
 
 def past_nights(d, h):
@@ -111,6 +121,12 @@ def panic():
         print(pick[["now", "gap", "r1", "r5", "atr"]].round(2).to_string())
 
 
+def dip():
+    d = daily(400, "9mo", ("QQQ",))
+    act, q, small = dip_plan(d["Close"].assign(QQQ=d["Adj Close"]["QQQ"]), d["Volume"])  # adjusted: a dividend is not a fall
+    print(f"QQQ closed {q:+.2f}% on {d.index[-1]:%a %d %b}. SOXL tonight: {act}. Small trade when SOXL is not bought: {small} (last close {d['Close'][small].iloc[-1]:.2f})")
+
+
 def overnight():
     d = daily(1000, "6mo")
     dv = (d["Close"] * d["Volume"]).rolling(20).mean()
@@ -140,6 +156,13 @@ def _self_test():
     pct, pick = panic_picks(s, pd.Series({"S0": 40.0, "S1": 38.0, "S2": 41.0, "S3": 21.0, "S9": 40.0}))
     assert pct == 3.0 and list(pick.index) == ["S1", "S0"], (pct, pick)  # S2 is only 2.4% lower, S3 was split 2:1, S9 never fell before today
     assert panic_picks(s, pd.Series({"S0": 40.0}))[0] == 1.0
+    # dip: only the last two QQQ closes decide; the small trade is the most traded stock that is up 50%+ in 6 months
+    c = pd.DataFrame({"QQQ": 100.0, "BIG": 100.0, "UP": 100.0, "UP2": 100.0, "PENNY": 2.0}, index=pd.date_range("2026-01-01", periods=140, freq="B"))
+    c.iloc[-1, 2:] = [160.0, 200.0, 5.0]
+    v = c * 0 + [9e6, 9e6, 3e6, 2e6, 9e9]
+    for last3, act in {(100, 101, 99): "BUY", (100, 99, 98): "HOLD", (100, 99, 99.5): "SELL", (100, 101, 101): "NOTHING"}.items():
+        c.iloc[-3:, 0] = last3
+        assert dip_plan(c, v)[::2] == (act, "UP"), (last3, dip_plan(c, v))
     # overnight: A, B, C lead at 11:30 and are sold at the next open; Z is bigger but too thinly traded
     names, two = list("ABCDZ"), pd.date_range("2026-03-02", periods=25, freq="B")
     px = pd.DataFrame(100.0, index=two, columns=names)
@@ -154,4 +177,4 @@ def _self_test():
 
 
 if __name__ == "__main__":
-    {"panic": panic, "overnight": overnight, "--test": _self_test}[sys.argv[1]]()
+    {"dip": dip, "panic": panic, "overnight": overnight, "--test": _self_test}[sys.argv[1]]()
