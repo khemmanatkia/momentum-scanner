@@ -1,8 +1,9 @@
 """Plans next to the breakout scan.
 
-    python night.py dip 32.28            # before the open: what to buy, hold and sell tonight with a pot of $32.28 (chip fund SOXL + strong stocks after a dip)
+    python night.py dip 100              # before the open: what to buy, hold and sell tonight with a pot of $100 (chip fund SOXL + strong stocks after a dip)
     python night.py panic                # from 8:57 New York: has the market fallen enough tonight, and what to buy right after the open
     python night.py overnight            # from 11:20 New York: the 3 strongest big stocks, to hold until tomorrow's open
+    python night.py refresh              # every 3 months: a new liquid_stocks.txt
     python night.py --test               # self-check (no internet)
 
 Not investment advice. Test results are in the momentum-trading skill.
@@ -17,7 +18,7 @@ import pandas as pd
 
 from watch import NY
 
-# shortcut: fixed list of the stocks that traded >= $30M/day in December 2026, biggest first; rebuild it every 2-3 months
+# shortcut: fixed list of the companies that trade >= $30M a day, biggest first; `refresh` rewrites it every 3 months
 LIST = pathlib.Path(__file__).with_name("liquid_stocks.txt")
 START = "2026-12-29"  # the dip plan's first night; its stocks are replayed from here, so nothing has to be stored
 PANIC_PCT = 2.0  # % of liquid stocks that must be down 10%+ in 5 days AND trade 2%+ lower before the open
@@ -91,6 +92,34 @@ def dollars(parts, pot):
     return step if step and x - step < 2 else x
 
 
+def all_pages(ask, pauses=(5, 20, 60)):
+    """ask(offset) gives up to 250 rows. Yahoo refuses now and then (429, or 401 right after one), so wait and ask again."""
+    rows, page, left = [], [None] * 250, [*pauses]
+    while len(page) == 250:
+        try:
+            page = ask(len(rows))
+        except Exception:
+            if not left:
+                raise
+            time.sleep(left.pop(0))
+            continue
+        rows += page
+    return rows
+
+
+def biggest(rows):
+    """Yahoo's screener rows: the tickers that trade >= $30M a day, biggest first."""
+    get = lambda r, k: r.get(k) or 0  # a new listing has no 3-month volume yet
+    worth = {r["symbol"]: get(r, "regularMarketPrice") * max(get(r, "averageDailyVolume3Month"), get(r, "averageDailyVolume10Day")) for r in rows}
+    return sorted((t for t in worth if worth[t] >= 30e6), key=worth.get, reverse=True)
+
+
+def same_position(c, v, old, new, start=START):
+    """dip_plan() replays every night with today's list. Does it say the same is held tonight with both lists?"""
+    a, b = (dip_plan(c[c.columns.intersection([*names, "QQQ", "TIP", "^VIX"])], v, start) for names in (old, new))
+    return all((a[k], {*a["sell"], *a["hold"]}) == (b[k], {*b["sell"], *b["hold"]}) for k in ("soxl", "parts"))
+
+
 def past_nights(d, h):
     """d: daily bars, h: hourly opens (New York time). What the overnight plan made each night, in % before fees."""
     ok = ((d["Close"] * d["Volume"]).rolling(20).mean() >= 300e6) & (d["Close"] >= 6.67)
@@ -120,9 +149,13 @@ def bars(tickers, pauses=(20, 40, 60), **kw):
     return pd.concat(parts, axis=1).sort_index(axis=1).dropna(how="all")
 
 
-def daily(n, period, extra=()):
-    """Daily bars up to yesterday for the n biggest stocks on the list."""
-    d = bars([*LIST.read_text().split()[:n], *extra], period=period, interval="1d")
+def listed(n=None):
+    return LIST.read_text().split()[:n]
+
+
+def daily(names, period):
+    """Daily bars up to yesterday."""
+    d = bars(names, period=period, interval="1d")
     d = d[d.index.date < dt.datetime.now(NY).date()]  # today's bar is unfinished
     return d.loc[:, d.columns.get_level_values(1).isin(d["Close"].iloc[-1].dropna().index)]
 
@@ -140,7 +173,7 @@ def wait(hhmmss):
 
 
 def panic():
-    s = history(daily(None, "3mo"))
+    s = history(daily(listed(), "3mo"))
     big = liquid(s)
     fall, need = big[big["r5"] <= -10], math.ceil(len(big) * PANIC_PCT / 100)
     print(f"{len(fall)} of {len(big)} liquid stocks fell 10%+ in 5 days; {need} of them must trade 2%+ lower before the open", flush=True)
@@ -155,18 +188,38 @@ def panic():
         print(pick[["now", "gap", "r1", "r5", "atr"]].round(2).to_string())
 
 
+def dip_prices(names):
+    d = daily([*names, "QQQ", "SOXL", "TIP", "^VIX"], "2y")  # shortcut: 2 years reach back to START until mid-2028, then move START forward
+    return d["Close"].assign(QQQ=d["Adj Close"]["QQQ"], TIP=d["Adj Close"]["TIP"]), d["Volume"]  # adjusted: a dividend is not a fall
+
+
 def dip(pot):
-    d = daily(700, "2y", ("QQQ", "SOXL", "TIP", "^VIX"))  # shortcut: 2 years reach back to START until mid-2028, then move START forward
-    c = d["Close"].assign(QQQ=d["Adj Close"]["QQQ"], TIP=d["Adj Close"]["TIP"])  # adjusted: a dividend is not a fall
-    p, vix, tip = dip_plan(c, d["Volume"]), c["^VIX"].dropna(), c["TIP"].dropna()
+    c, v = dip_prices(listed(700))
+    p, vix, tip = dip_plan(c, v), c["^VIX"].dropna(), c["TIP"].dropna()
     print(f"QQQ closed {(c['QQQ'].iloc[-1] / c['QQQ'].iloc[-2] - 1) * 100:+.2f}% on {c.index[-1]:%a %d %b}, VIX {vix.iloc[-1]:.1f}, TIP {(tip.iloc[-1] / tip.iloc[-61] - 1) * 100:+.1f}% in 60 days, strong stocks {p['strong']:+.1f}% against all big stocks in 5 days")
     print(f"SOXL: {p['soxl']}{f' {p['parts']} parts, ${dollars(p['parts'], pot):.1f}' if p['soxl'] == 'BUY' else ''} (last close {c['SOXL'].iloc[-1]:.2f})")
     for what in ("sell", "buy", "hold"):
         print(f"{what.upper()} stocks: {', '.join(f'{t} (last close {c[t].iloc[-1]:.2f})' for t in p[what]) or 'none'}{f', ${dollars(1, pot):.1f}' + ' (extra trade)' * p['extra'] if what == 'buy' and p['buy'] else ''}")
 
 
+def refresh():
+    import yfinance as yf
+    is_ = yf.EquityQuery
+    us = is_("and", [is_("eq", ["region", "us"]), is_("is-in", ["exchange", "NMS", "NYQ", "NGM", "NCM", "ASE"]), is_("gte", ["intradaymarketcap", 1e8])])
+    rows = all_pages(lambda n: yf.screen(us, size=250, offset=n, sortField="intradaymarketcap", sortAsc=False)["quotes"])
+    old, new = listed(), biggest(rows)
+    came, went = [t for t in new[:700] if t not in old[:700]], [t for t in old[:700] if t not in new]
+    print(f"{len(rows)} companies, {len(new)} trade >= $30M a day (old list {len(old)}). New among the 700 biggest: {len(came)}: {' '.join(came[:20])}. Gone: {len(went)}: {' '.join(went[:20])}", flush=True)
+    if len(went) > 50:
+        return print("KEPT the old list: Yahoo's answer looks incomplete")
+    if not same_position(*dip_prices({*old[:700], *new[:700]}), old[:700], new[:700]):
+        return print("KEPT the old list: with the new one the plan would think something else is held; try again tomorrow")
+    LIST.write_text("".join(" ".join(new[k:k + 20]) + "\n" for k in range(0, len(new), 20)))
+    print("WROTE the new list")
+
+
 def overnight():
-    d = daily(1000, "6mo")
+    d = daily(listed(1000), "6mo")
     dv = (d["Close"] * d["Volume"]).rolling(20).mean()
     ok = (dv >= 300e6) & (d["Close"] >= 6.67)
     h = bars(ok.columns[ok.tail(62).any()], period="6mo", interval="60m")["Open"].tz_convert(NY)
@@ -215,6 +268,16 @@ def _self_test():
     assert first["strong"] < 0 < dip_plan(c.iloc[:-5], v.iloc[:-5], days[-6])["strong"]  # the strong ones fell just now; before that they rose more than FLAT
     after = dip_plan(c.iloc[:-1], v.iloc[:-1], days[-2])  # both stocks are back over their 5-day average
     assert (after["buy"], after["sell"], after["hold"]) == ([], ["UP"], []), after
+    # refresh: the list is ordered by money traded, and a new list may not change what is held
+    row = lambda t, price, **vol: {"symbol": t, "regularMarketPrice": price, **vol}
+    rows = [row("THIN", 10.0, averageDailyVolume3Month=1e6, averageDailyVolume10Day=1e6), row("MID", 50.0, averageDailyVolume3Month=1e6, averageDailyVolume10Day=0), row("NEW", 100.0, averageDailyVolume10Day=2e6)]
+    assert biggest(rows) == ["NEW", "MID"]
+    pages, answers = {0: [{}] * 250, 250: [{}] * 3}, ["refused", "page", "refused", "page"]
+    ask = lambda offset: pages[offset] if answers.pop(0) == "page" else 1 / 0
+    assert len(all_pages(ask, (0, 0))) == 253
+    full, short = ["BIG", "UP", "UP2", "FLAT"], (c.iloc[:-1], v.iloc[:-1])
+    assert same_position(*short, full, ["UP2", "UP", "FLAT"], days[-2])
+    assert not same_position(*short, full, ["BIG", "UP2", "FLAT"], days[-2])  # without UP the plan would hold UP2
     c = c.iloc[:-2].drop(columns=["BIG", "UP2"])
     c.loc[days[60]:, "UP"] *= 0.85  # up 36% in 6 months: enough only while the market is not rising
     assert dip_plan(c, v, days[-2])["buy"] == ["UP"]
@@ -237,4 +300,4 @@ def _self_test():
 
 
 if __name__ == "__main__":
-    {"dip": lambda: dip(float(sys.argv[2])), "panic": panic, "overnight": overnight, "--test": _self_test}[sys.argv[1]]()
+    {"dip": lambda: dip(float(sys.argv[2])), "panic": panic, "overnight": overnight, "refresh": refresh, "--test": _self_test}[sys.argv[1]]()
