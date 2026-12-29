@@ -59,6 +59,8 @@ def dip_plan(c, v, start=START):
     usable = (traded >= 500e6) & (c >= 6.67) & ~bounced
     dip = usable & (rsi < 15) & rise.ge((q > q.shift(3)).map({False: 1.3, True: 1.5}), axis=0)  # up 30% in 6 months, 50% when the market has been rising
     small_dip = usable & (rsi < 50) & (rise >= 1.3)  # for nights that would have no order
+    day = (c / c.shift(1) - 1).where(traded.shift(1).rank(axis=1, ascending=False) <= 200)
+    strong = (day.where(rise.shift(1) >= 1.3).mean(axis=1) - day.mean(axis=1)).rolling(5).sum() * 100  # the strong stocks as a group against all big stocks, 5 days
     held = {}  # stock: (the night it was bought, was it an extra trade)
     for i in range(c.index.searchsorted(pd.Timestamp(start)) - 1, len(c)):
         soxl = {(False, True): "BUY", (True, True): "HOLD", (True, False): "SELL", (False, False): "NOTHING"}[tuple(fell.iloc[i - 1:i + 1])]
@@ -71,7 +73,7 @@ def dip_plan(c, v, start=START):
         if extra:
             buy = best(small_dip)
         held = keep | {t: (i, extra) for t in buy}
-    return {"soxl": soxl, "sell": sell, "buy": buy, "hold": [*keep]}
+    return {"soxl": soxl, "sell": sell, "buy": buy, "hold": [*keep], "strong": strong.iloc[-1]}
 
 
 def soxl_share(vix, tip):
@@ -151,6 +153,7 @@ def dip():
     print(f"SOXL tonight: {p['soxl']} (last close {c['SOXL'].iloc[-1]:.2f}). A new trade gets {soxl_share(vix, tip):.1%} of the money: VIX {vix.iloc[-1]:.1f}, TIP {(tip.iloc[-1] / tip.iloc[-61] - 1) * 100:+.1f}% in 60 days")
     for what in ("sell", "buy", "hold"):
         print(f"{what.upper()} stocks: {', '.join(f'{t} (last close {c[t].iloc[-1]:.2f})' for t in p[what]) or 'none'}")
+    print(f"A new stock gets {1 / 8 if p['strong'] < 0 else 1 / 16:.2%} of the money: strong stocks {p['strong']:+.1f}% against all big stocks in 5 days")
 
 
 def overnight():
@@ -195,6 +198,7 @@ def _self_test():
         assert dip_plan(c, v, days[-1])["soxl"] == act, last3
     first = dip_plan(c.iloc[:-2], v.iloc[:-2], days[-2])
     assert (first["buy"], first["sell"], first["hold"]) == (["UP"], [], []), first  # BIG did not dip, FLAT never rose, UP2 is traded less
+    assert first["strong"] < 0 < dip_plan(c.iloc[:-5], v.iloc[:-5], days[-6])["strong"]  # the strong ones fell just now; before that they rose more than FLAT
     after = dip_plan(c.iloc[:-1], v.iloc[:-1], days[-2])  # both stocks are back over their 5-day average
     assert (after["buy"], after["sell"], after["hold"]) == ([], ["UP"], []), after
     c = c.iloc[:-2][["QQQ", "UP"]].copy()
