@@ -1,47 +1,48 @@
 <!--
-The nightly plan email. Fill in every {...} and send it as htmlBody, without this comment; body is the same in plain text, one short line per row. The first version lost the user (29 Dec 2026: "ต้องซื้อตอนเท่าไหร่ ขายไหม ขายตอนเท่าไหร่"), so:
+The nightly plan email. Fill in every {...} and send it as htmlBody, without the comments; body is the same in plain text, one short line per row. The first version lost the user (29 Dec 2026: "ต้องซื้อตอนเท่าไหร่ ขายไหม ขายตอนเท่าไหร่"), so:
 - The chip fund's ticker is USD: always write "กองทุน USD", so that nobody takes it for dollars.
-- Everyday words. No VIX, TIP, RSI, limit or parts. Dollars with baht in brackets. While New York is on summer time every time is one hour earlier.
-- Subject and headline say the same: "คืนนี้ 21:35 ซื้อกองทุน USD ลงหมด $100" and "คืนนี้ทำแค่อย่างเดียว: ซื้อกองทุน USD"; "คืนนี้ 21:35 ขายกองทุน USD ทั้งหมด" and "คืนนี้ทำแค่อย่างเดียว: ขายกองทุน USD"; "คืนนี้ 21:35 ขายกองทุน USD แล้วซื้อ NVDA $20" and "คืนนี้ทำ 2 อย่าง: ขายกองทุน USD แล้วซื้อ NVDA"; "คืนนี้ไม่ต้องกดอะไร ถือกองทุน USD ต่อ" for both.
-- Below stand all blocks, in the order of the email: SELL, BUY, WHEN (when to sell what is bought), HOLD, CHANCES, WHY, CHECKS. Each starts with its own comment: keep the blocks that apply tonight and send none of the comments.
+- Everyday words. No VIX, TIP, SMH, RSI, limit or parts. Dollars with baht in brackets. While New York is on summer time every time is one hour earlier.
+- Everything in it comes from the run that will send the orders (`python orders.py go`): its ACCOUNT, POT, SELL, BUY, HOLD and CHECK lines.
+- Subject and headline say the same: "คืนนี้ 21:35 โปรแกรมซื้อกองทุน USD ลงหมด $100" and "คืนนี้ทำแค่อย่างเดียว: ซื้อกองทุน USD"; "คืนนี้ 21:35 โปรแกรมขายกองทุน USD ทั้งหมด" and "คืนนี้ทำแค่อย่างเดียว: ขายกองทุน USD"; "คืนนี้ 21:35 โปรแกรมขายกองทุน USD แล้วซื้อ NVDA $20" and "คืนนี้ทำ 2 อย่าง: ขายกองทุน USD แล้วซื้อ NVDA"; "คืนนี้ไม่มีซื้อขาย ถือกองทุน USD ต่อ" for both.
+- Below stand all blocks, in the order of the email: PRESS, SELL, BUY, WHEN (when to sell what is bought), HOLD, CHANCES, WHY, CHECKS. Each starts with its own comment: keep the blocks that apply tonight. One SELL table per ticker that is sold, one BUY table per ticker that is bought.
 - On a night that sells and buys, the sell comes first, the green table is called "ซื้อ (หลังขายเสร็จ)" and WHEN is called "NVDA ขายเมื่อไหร่" without the row คืนนี้ขายไหม.
-- A stock is sold "เมื่อราคาเด้งกลับ (ปิดเหนือค่าเฉลี่ย 5 วัน) หรือถือครบ 10 คืน". An extra trade gets "ไม้เสริม ไม่อยากซื้อก็ข้ามได้" in ซื้ออะไร.
-- No link yet: กดยังไง is "รอเมล 21:33 น. จะมีปุ่มให้กด" and there is no button. The 21:33 email has the subject and headline "กดได้แล้ว: ซื้อกองทุน USD ลงหมด $100", the order's table and its button, nothing else. No link at all: กดยังไง is "ซื้อเองในแอป Webull: กองทุน USD ใส่เงิน $100".
-- Automatic nights (agreed on 30 Dec 2026): the program trades and the user presses nothing. Subject and headline: "คืนนี้ 21:35 โปรแกรมขายกองทุน USD ให้ ไม่ต้องกดอะไร". There is no button, and the rows กดยังไง, ปุ่มไม่ทำงาน and กดไม่ทัน give way to ต้องกดไหม "ไม่ต้อง โปรแกรมทำให้ตอน 21:35 น.", ไม่อยากให้ทำ "พิมพ์ว่า หยุด ในแชตก่อน 21:35 น." and ผล "มีเมลบอกราคาที่ได้ ราว 21:40 น.". The price row says "แพงกว่าราคาตอนนั้นเกิน 3% จะไม่ซื้อ" or "ถูกกว่าราคาตอนนั้นเกิน 3% จะไม่ขาย".
-- The result email of such a night: subject and headline "ขายกองทุน USD แล้ว กำไร $0.23 (+0.7%)" or "ซื้อกองทุน USD แล้ว $31.90", then one table: กี่หุ้น, ราคาที่ได้, เงินที่ได้ or เงินที่ใช้ (with fees), กำไรหรือขาดทุน (dollars and baht), and for a buy ขายเมื่อไหร่. Nothing else.
-- Webull's 'message' and every text of 'warnings' stand word for word in small print under the button. Gmail kills a link that does not start with https: then there is no button, and กดยังไง says where to confirm in the Webull app.
+- While chips rise (both YES under "USD keeps half of the pot") the fund is sold only down to half of the pot. SELL: ขายอะไร is "กองทุน USD บางส่วน", then "{sold} จาก {held} หุ้น" and "เก็บไว้ครึ่งพอร์ต เพราะหุ้นชิปอยู่ในช่วงขาขึ้น". WHEN and HOLD: ดูจากอะไร says "ปิดบวก: พรุ่งนี้ขายส่วนที่เกินครึ่งพอร์ต". A fund bought up to half: ใช้เงิน says "ครึ่งพอร์ต ราว $..." and ขายวันไหน "ครึ่งนี้ถือไปจนกว่าหุ้นชิปจะหมดช่วงขาขึ้น เมลจะบอก".
+- A stock is sold "เมื่อราคาเด้งกลับ (ปิดเหนือค่าเฉลี่ย 5 วัน) หรือถือครบ 10 คืน". An extra trade gets "ไม้เสริมเล็ก ๆ 7% ของพอร์ต" in ซื้ออะไร.
+- The program waits for the login: PRESS is "ต้องกดหนึ่งครั้ง: เปิดแอป Webull แล้วกดอนุมัติการเข้าสู่ระบบก่อน 21:30 น. หลังจากนั้นโปรแกรมทำให้เอง", and the subject begins with "กดอนุมัติใน Webull ก่อน 21:30:".
+- Nights on which the user has to confirm (the program cannot run): PRESS is "ต้องกดเอง ตอน 21:35 น." and the subject drops "โปรแกรม". Each table gets the CONFIRM ROWS at its end and the button under it, red for a sale, green for a buy; ราคาเท่าไหร่ names the limit: "แพงกว่า ${limit} จะไม่ซื้อ" or "ถูกกว่า ${limit} จะไม่ขาย". Webull's 'message' and every text of 'warnings' stand word for word in small print under the button. Gmail kills a link that does not start with https: then there is no button, and กดยังไง says where to confirm in the Webull app. No link yet: กดยังไง is "รอเมล 21:33 น. จะมีปุ่มให้กด" and there is no button. The 21:33 email has the subject and headline "กดได้แล้ว: ซื้อกองทุน USD ลงหมด $100", the order's table and its button, nothing else. No link at all: กดยังไง is "ซื้อเองในแอป Webull: กองทุน USD ใส่เงิน $100".
+- The result email, sent once the program is done: subject and headline "ขายกองทุน USD แล้ว กำไร $0.23 (+0.7%)" or "ซื้อกองทุน USD แล้ว $31.90", then one table: กี่หุ้น, ราคาที่ได้, เงินที่ได้ or เงินที่ใช้ (with fees), กำไรหรือขาดทุน (dollars and baht), for a sale of a part เก็บไว้ (shares and dollars), and for a buy ขายเมื่อไหร่. Nothing else.
 - Gmail takes `background` out of styles, so a surface gets its colour from bgcolor on a table row, always with the text colour beside it.
-- CHECKS (the user asked on 30 Dec 2026 that every criterion is checked every night) goes into every plan email. It says what the CHECK lines of `night.py dip` say, in the order of those lines, and the last row compares the ACCOUNT line of `orders.py` with the plan. "มีเงินว่าง" is ❌ too when 4 stocks are held. It explains the orders above and never changes them.
-- The grey table is the dollars of the buy x (average, won of 100, 1 in 10 loses at least, worst): the chip fund with VIX at 20 or more 2.5%, 73, 3.1%, 14%; VIX lower and QQQ's first fall 0.5% or more 1.3%, 73, 5.5%, 24%; a smaller fall 0.3%, 59, 4.9%, 19%; a strong stock that dipped 0.6%, 60, 8.2%, 40%; an extra trade 0.1%, 60, 5.4%, 48%.
+- CHECKS (the user asked on 30 Dec 2026 that every criterion is checked every night) goes into every plan email. It says what the CHECK lines say, in their order. "มีเงินว่าง" is ❌ when under 5% of the pot is free. It explains the orders above and never changes them.
+- The grey table is the dollars of the buy x (average, won of 100, 1 in 10 loses at least, worst): the chip fund with VIX at 20 or more 2.5%, 73, 3.1%, 14%; VIX lower and QQQ's first fall 0.5% or more 1.3%, 73, 5.5%, 24%; a smaller fall 0.3%, 59, 4.9%, 19%; the fund up to half of the pot while chips rise, for each night that it is held, 0.4%, 57, 4.1%, 24%; a strong stock that dipped 1.2%, 61, 7.6%, 40%; an extra trade 0.1%, 62, 5.9%, 48%.
 -->
 <div style="max-width:480px;font-size:16px;line-height:1.5">
 <h2 style="margin:0 0 12px">คืนนี้ทำแค่อย่างเดียว: ซื้อกองทุน USD</h2>
+<!-- PRESS: on a night without orders "ไม่ต้อง คืนนี้ไม่มีซื้อขาย" and nothing else -->
+<p style="margin:0 0 14px"><b>ต้องกดอะไรไหม: ไม่ต้อง</b><br>โปรแกรมส่งคำสั่งให้ตอน 21:35 น. แล้วมีเมลบอกราคาที่ได้<br>ไม่อยากให้ทำ พิมพ์ว่า <b>หยุด</b> ในแชตก่อน 21:35 น.</p>
 <!-- SELL -->
-<table cellpadding="10" cellspacing="0" width="100%" style="border:1px solid #b3261e">
+<table cellpadding="10" cellspacing="0" width="100%" style="border:1px solid #b3261e;margin-bottom:14px">
 <tr bgcolor="#b3261e"><td colspan="2" style="color:#fff"><b>ขาย</b></td></tr>
 <tr><td width="32%">ขายอะไร</td><td><b>กองทุน USD ทั้งหมด</b><br>{shares} หุ้น</td></tr>
-<tr bgcolor="#f2f2f2" style="color:#111"><td>กี่โมง</td><td><b>21:35–21:45 น.</b></td></tr>
-<tr><td>ราคาเท่าไหร่</td><td><b>ราคาตลาดตอนนั้น</b><br>ตอนนี้ ${price}<br>ถูกกว่า ${limit} จะไม่ขาย</td></tr>
+<tr bgcolor="#f2f2f2" style="color:#111"><td>กี่โมง</td><td><b>21:35 น.</b></td></tr>
+<tr><td>ราคาเท่าไหร่</td><td><b>ราคาตลาดตอนนั้น</b><br>ราคาปิดล่าสุด ${price}<br>ถูกกว่าราคาตอนนั้นเกิน 3% จะไม่ขาย</td></tr>
 <tr bgcolor="#f2f2f2" style="color:#111"><td>ได้เงิน</td><td><b>ราว ${dollars}</b> ({baht} บาท)<br>{กำไร or ขาดทุน} ราว ${result} ({result_baht} บาท)<br>จ่ายตอนซื้อ ${paid}</td></tr>
-<tr><td>กดยังไง</td><td>1. ถึง 21:35 น. กดปุ่มแดง<br>2. เช็กว่าขายกองทุน USD {shares} หุ้น<br>3. กดยืนยัน</td></tr>
-<tr bgcolor="#f2f2f2" style="color:#111"><td>ปุ่มไม่ทำงาน</td><td>ขายเองในแอป Webull: ค้นหา USD กดขาย<br>เลือก Limit ใส่ราคา {limit} จำนวน {shares}<br>ทำทางเดียวพอ อย่ากดซ้ำ</td></tr>
-<tr><td>กดไม่ทัน</td><td>เลย 22:00 น. ก็ยังขายได้<br>กดทันทีที่เห็น</td></tr>
 </table>
-<table cellpadding="0" cellspacing="0" width="100%" style="margin:14px 0"><tr bgcolor="#b3261e"><td align="center"><a href="{link}" style="display:block;padding:14px;color:#fff;text-decoration:none"><b>ยืนยันขายกองทุน USD ใน Webull</b></a></td></tr></table>
 <!-- BUY -->
-<table cellpadding="10" cellspacing="0" width="100%" style="border:1px solid #0a7d33">
+<table cellpadding="10" cellspacing="0" width="100%" style="border:1px solid #0a7d33;margin-bottom:14px">
 <tr bgcolor="#0a7d33"><td colspan="2" style="color:#fff"><b>ซื้อ</b></td></tr>
 <tr><td width="32%">ซื้ออะไร</td><td><b>USD</b> กองทุนหุ้นชิป 2 เท่า<br>ชื่อเต็ม ProShares Ultra Semiconductors<br>(ไม่ใช่เงินดอลลาร์)</td></tr>
-<tr bgcolor="#f2f2f2" style="color:#111"><td>กี่โมง</td><td><b>21:35–21:45 น.</b></td></tr>
-<tr><td>ราคาเท่าไหร่</td><td><b>ราคาตลาดตอนนั้น</b><br>ตอนนี้ ${price}<br>แพงกว่า ${limit} จะไม่ซื้อ</td></tr>
-<tr bgcolor="#f2f2f2" style="color:#111"><td>ใช้เงิน</td><td><b>ทั้งหมดที่มี ราว ${dollars}</b><br>({baht} บาท) ได้ {shares} หุ้น<br>เหลือราว ${left} เผื่อราคาขยับ</td></tr>
+<tr bgcolor="#f2f2f2" style="color:#111"><td>กี่โมง</td><td><b>21:35 น.</b></td></tr>
+<tr><td>ราคาเท่าไหร่</td><td><b>ราคาตลาดตอนนั้น</b><br>ราคาปิดล่าสุด ${price}<br>แพงกว่าราคาตอนนั้นเกิน 3% จะไม่ซื้อ</td></tr>
+<tr bgcolor="#f2f2f2" style="color:#111"><td>ใช้เงิน</td><td><b>ทั้งหมดที่มี ราว ${dollars}</b><br>({baht} บาท) ได้ราว {shares} หุ้น<br>เหลือราว ${left} เผื่อราคาขยับ</td></tr>
+</table>
+<!-- CONFIRM ROWS and the button, only on a night on which the user has to confirm; a sale has กดปุ่มแดง, ขายเองในแอป, a red button and "เลย 22:00 น. ก็ยังขายได้ กดทันทีที่เห็น"
 <tr><td>กดยังไง</td><td>1. ถึง 21:35 น. กดปุ่มเขียว<br>2. เช็กว่าซื้อกองทุน USD {shares} หุ้น<br>3. กดยืนยัน</td></tr>
 <tr bgcolor="#f2f2f2" style="color:#111"><td>ปุ่มไม่ทำงาน</td><td>ซื้อเองในแอป Webull: ค้นหา USD กดซื้อ<br>เลือก Limit ใส่ราคา {limit} จำนวน {shares}<br>ทำทางเดียวพอ อย่ากดซ้ำ</td></tr>
 <tr><td>กดไม่ทัน</td><td>เลย 22:00 น. ไม่ต้องซื้อ<br>รอเมลพรุ่งนี้</td></tr>
-</table>
 <table cellpadding="0" cellspacing="0" width="100%" style="margin:14px 0"><tr bgcolor="#0a7d33"><td align="center"><a href="{link}" style="display:block;padding:14px;color:#fff;text-decoration:none"><b>ยืนยันซื้อกองทุน USD ใน Webull</b></a></td></tr></table>
+-->
 <!-- WHEN -->
-<table cellpadding="10" cellspacing="0" width="100%" style="border:1px solid #b3261e">
+<table cellpadding="10" cellspacing="0" width="100%" style="border:1px solid #b3261e;margin-bottom:14px">
 <tr bgcolor="#b3261e"><td colspan="2" style="color:#fff"><b>ขาย</b></td></tr>
 <tr><td width="32%">คืนนี้ขายไหม</td><td><b>ไม่ขาย</b></td></tr>
 <tr bgcolor="#f2f2f2" style="color:#111"><td>ขายวันไหน</td><td><b>เร็วสุดพรุ่งนี้ ({weekday}) 21:35 น.</b><br>เมลพรุ่งนี้ 20:41 น. จะบอกว่าขายหรือถือต่อ</td></tr>
@@ -50,7 +51,7 @@ The nightly plan email. Fill in every {...} and send it as htmlBody, without thi
 <tr><td>ระหว่างรอ</td><td>ราคาขึ้นหรือลงก็ไม่ต้องทำอะไร</td></tr>
 </table>
 <!-- HOLD -->
-<table cellpadding="10" cellspacing="0" width="100%" style="border:1px solid #b3261e">
+<table cellpadding="10" cellspacing="0" width="100%" style="border:1px solid #b3261e;margin-bottom:14px">
 <tr bgcolor="#b3261e"><td colspan="2" style="color:#fff"><b>ถือต่อ คืนนี้ไม่ขาย</b></td></tr>
 <tr><td width="32%">ถืออยู่</td><td><b>กองทุน USD {shares} หุ้น</b><br>ซื้อ ${paid_price} ตอนนี้ ${price}<br>{กำไร or ขาดทุน} ราว ${result} ({result_baht} บาท)</td></tr>
 <tr bgcolor="#f2f2f2" style="color:#111"><td>ขายวันไหน</td><td><b>เร็วสุดพรุ่งนี้ ({weekday}) 21:35 น.</b><br>เมลพรุ่งนี้ 20:41 น. จะบอกว่าขายหรือถือต่อ</td></tr>
@@ -58,21 +59,22 @@ The nightly plan email. Fill in every {...} and send it as htmlBody, without thi
 <tr bgcolor="#f2f2f2" style="color:#111"><td>ระหว่างรอ</td><td>ราคาขึ้นหรือลงก็ไม่ต้องทำอะไร</td></tr>
 </table>
 <!-- CHANCES: only with a buy -->
-<table cellpadding="10" cellspacing="0" width="100%" style="border:1px solid #555;margin-top:14px">
+<table cellpadding="10" cellspacing="0" width="100%" style="border:1px solid #555;margin-bottom:14px">
 <tr bgcolor="#555555"><td colspan="2" style="color:#fff"><b>อาจกำไรหรือขาดทุนเท่าไหร่</b><br>จากการทดสอบย้อนหลัง 10 ปี</td></tr>
 <tr><td width="32%">โดยเฉลี่ย</td><td>กำไร ${average} ({average_baht} บาท)<br>ชนะ {won} ใน 100 ครั้ง</td></tr>
 <tr bgcolor="#f2f2f2" style="color:#111"><td>1 ใน 10 ครั้ง</td><td>ขาดทุน ${bad} ({bad_baht} บาท) ขึ้นไป</td></tr>
 <tr><td>แย่ที่สุด</td><td>ขาดทุน ${worst} ({worst_baht} บาท)</td></tr>
 </table>
-<!-- WHY: "ทำไมขายคืนนี้: เมื่อคืน Nasdaq ปิดบวก ..% แผนนี้ขายเมื่อตลาดกลับมาบวก", "ทำไมถือต่อ: เมื่อคืน Nasdaq ปิดลบอีก ..% แผนนี้รอขายหลังวันที่ตลาดบวก" -->
+<!-- WHY: "ทำไมขายคืนนี้: เมื่อคืน Nasdaq ปิดบวก ..% แผนนี้ขายเมื่อตลาดกลับมาบวก", "ทำไมถือต่อ: เมื่อคืน Nasdaq ปิดลบอีก ..% แผนนี้รอขายหลังวันที่ตลาดบวก", "ทำไมเก็บไว้ครึ่งพอร์ต: หุ้นชิปอยู่ในช่วงขาขึ้น จากการทดสอบ ถือครึ่งหนึ่งไว้ได้กำไรมากกว่าขายหมด" -->
 <p style="margin:14px 0"><b>ทำไมซื้อคืนนี้:</b> เมื่อคืน Nasdaq ปิดลบ {fall}% แผนนี้ซื้อหลังวันที่ตลาดลง แล้วขายเมื่อตลาดกลับมาบวก</p>
 <p style="margin:14px 0"><b>ข่าว:</b> {one line on the stock or the chip stocks} {one line on tonight's big US number or Fed event, or that there is none}</p>
 <!-- CHECKS -->
 <table cellpadding="10" cellspacing="0" width="100%" style="border:1px solid #555;margin-top:14px">
 <tr bgcolor="#555555"><td colspan="2" style="color:#fff"><b>เช็กครบทุกข้อแล้ว</b></td></tr>
-<tr><td width="32%">กองทุน USD<br>ซื้อเมื่อ ✅ ครบ</td><td>{✅ or ❌} Nasdaq ปิดลบเมื่อคืน<br>{✅ or ❌} คืนก่อนหน้านั้นไม่ลบ<br>{✅ or ❌} ดอกเบี้ยไม่ขวาง<br>{✅ or ❌} ยังไม่ได้ถืออยู่</td></tr>
-<tr bgcolor="#f2f2f2" style="color:#111"><td>หุ้นย่อ<br>ซื้อเมื่อ ✅ ครบ</td><td>{✅ or ❌} กลุ่มหุ้นแรงเพิ่งย่อ<br>{✅ or ❌} มีเงินว่าง<br>{✅ or ❌} หุ้น {699} ตัว ผ่านทุกเกณฑ์ {1} ตัว: {tickers}</td></tr>
-<tr><td>ข้อมูล</td><td>{✅ or ❌} ราคาล่าสุดคือคืนวัน{weekday}<br>{✅ or ❌} เงินและหุ้นใน Webull ตรงกับแผน</td></tr>
+<tr><td width="32%">กองทุน USD<br>ลงหมดเมื่อ ✅ ครบ</td><td>{✅ or ❌} Nasdaq ปิดลบเมื่อคืน<br>{✅ or ❌} ดอกเบี้ยไม่ขวาง</td></tr>
+<tr bgcolor="#f2f2f2" style="color:#111"><td>เก็บไว้ครึ่งพอร์ต<br>เมื่อ ✅ ครบ</td><td>{✅ or ❌} หุ้นชิปอยู่ในช่วงขาขึ้น<br>{✅ or ❌} ดอกเบี้ยไม่ขวาง</td></tr>
+<tr><td>หุ้นย่อ<br>ซื้อเมื่อ ✅ ครบ</td><td>{✅ or ❌} กลุ่มหุ้นแรงเพิ่งย่อ<br>{✅ or ❌} มีเงินว่าง<br>{✅ or ❌} หุ้น {704} ตัว ผ่านทุกเกณฑ์ {1} ตัว: {tickers}</td></tr>
+<tr bgcolor="#f2f2f2" style="color:#111"><td>ข้อมูล</td><td>{✅ or ❌} ราคาล่าสุดคือคืนวัน{weekday}<br>{✅ or ❌} ราคาจากสองแหล่งตรงกัน<br>{✅ or ❌} อ่านเงินและหุ้นใน Webull ได้ครบ</td></tr>
 </table>
 <p style="margin:14px 0">ไม่ใช่คำแนะนำการลงทุน</p>
 </div>
