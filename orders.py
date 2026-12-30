@@ -145,7 +145,10 @@ class Webull:
         for cancel in (True, False):
             end = time.time() + 45
             while time.time() < end:
-                o = self.find(oid)
+                try:
+                    o = self.find(oid)
+                except (Refused, NoAnswer):
+                    o = None  # the order may be in all the same: look again
                 if o and o["status"] in ENDED:
                     return o
                 time.sleep(2)
@@ -269,11 +272,14 @@ def look():
         return print("LOGIN NEEDED: run `python orders.py login` and approve it in the Webull app")
     w.open()
     held, cash = show(w)
-    for side, t, dollars in orders(plan, held, cash):
+    todo, keep = orders(plan, held, cash), {*plan["hold"], *[night.FUND] * (plan["fund"] == "HOLD")}
+    for side, t, dollars in todo:
         sent = w.find(number(now().date(), side, t, 1))
         print(f"SENT {side} {t}: {sent['status']}" if sent else f"WOULD {side} {t}: {f'up to ${min(dollars, cash):.2f}' if side == 'BUY' else held[t][0] if t in held else 'NOT HELD'}")
-    for t in {*plan["hold"], *[night.FUND] * (plan["fund"] == "HOLD")} - held.keys():
+    for t in keep - held.keys():
         print(f"MISSING: the plan holds {t}, the account does not")
+    for t in held.keys() - keep - {t for _, t, _ in todo}:
+        print(f"NOT IN THE PLAN: {t} is held, the program will not touch it")
 
 
 def login():
@@ -298,8 +304,8 @@ def main():
 class _Fake:
     """Webull in miniature: a limit order that reaches the market price fills there. odd: what goes wrong, one word per order."""
 
-    def __init__(self, cash, held=None, market=None, odd=()):
-        self.id, self.money, self.odd, self.book = "A1", Decimal(cash), [*odd], {}
+    def __init__(self, cash, held=None, market=None, odd=(), blind=0):
+        self.id, self.money, self.odd, self.book, self.blind = "A1", Decimal(cash), [*odd], {}, blind
         self.have = {t: Decimal(q) for t, q in (held or {}).items()}
         self.market = {t: Decimal(p) for t, p in (market or {}).items()}
 
@@ -311,6 +317,9 @@ class _Fake:
             return [{"symbol": t, "quantity": str(q), "last_price": str(self.market[t]), "instrument_type": "EQUITY"} for t, q in self.have.items() if q]
         oid = (query or body).get("client_order_id") or body["new_orders"][0]["client_order_id"]
         if what == "orders/get":
+            if self.book and self.blind:  # a new order that Webull cannot show yet, or a line that broke after sending
+                self.blind -= 1
+                raise Refused(417, "ORDER_NOT_READY", "") if self.blind % 2 else NoAnswer("Timeout")
             return {"orders": [self.book[oid]] if oid in self.book else []}  # what the real one answers (30 Dec 2026)
         if what == "orders/cancel":
             if oid not in self.book or self.book[oid]["status"] in ENDED:
@@ -405,6 +414,11 @@ def _self_test():
         assert len(sent) == 1 and w.have["USD"] == Decimal("0.7060") and "BOUGHT 0.706 USD at 44" in text and "NOT DONE" not in text, (sent, text)
         w, sent, text = run(plan(sell=["AAPL"], buy=["NVDA"]), cash="50", held={"AAPL": "0.02"}, market={"AAPL": "250", "NVDA": "190"}, odd=["gone"])
         assert [x[:2] for x in sent] == [("BUY", "NVDA")] and "NOT CONFIRMED: SELL AAPL" in text, (sent, text)
+        # sent, but Webull cannot show the order for a while: it keeps looking; never at all: nobody knows, and that is what it says
+        w, sent, text = run(plan(fund="BUY"), cash="31.41", market={"USD": "44"}, blind=6)
+        assert len(sent) == 1 and "BOUGHT 0.706 USD" in text and "NOT" not in text, (sent, text)
+        w, sent, text = run(plan(fund="BUY"), cash="31.41", market={"USD": "44"}, blind=9999)
+        assert len(sent) == 1 and "NOT CONFIRMED: BUY USD: order 20261230-BUY-USD-1" in text, (sent, text)
         # Webull says no: one try, and it is said why
         w, sent, text = run(plan(fund="BUY"), cash="31.41", market={"USD": "44"}, odd=["failed"])
         assert [x[4] for x in sent] == ["FAILED"] and "NOT DONE: BUY USD" in text, (sent, text)
@@ -435,6 +449,14 @@ def _self_test():
                 assert len(w.book) == out, (after, w.book)
                 look()  # says what has been sent instead of what it would send
                 assert ("SENT BUY USD: FILLED" if out else "WOULD BUY USD") in " / ".join(str(c.args[0]) for c in said.call_args_list), said.call_args_list
+
+        # the look names what the plan holds and the account does not, and the other way round
+        w = type("Fake", (_Fake, Webull), {"login": lambda s, m=0: True, "open": lambda s: None})("5", held={"USD": "1", "AAPL": "1"}, market={"USD": "44", "AAPL": "250"})
+        said.reset_mock()
+        with mock.patch.dict(globals(), webull=lambda: w, tonight=lambda: (plan(fund="SELL", hold=["NVDA"]), dt.date(2026, 12, 29)), now=lambda: at(8, 41), last_session=lambda: dt.date(2026, 12, 29)):
+            look()
+        text = " / ".join(str(c.args[0]) for c in said.call_args_list)
+        assert "WOULD SELL USD: 1" in text and "MISSING: the plan holds NVDA" in text and "NOT IN THE PLAN: AAPL" in text and "PLAN: USD" not in text and not w.book, text
 
         # nothing is sent too late, or with a plan that does not know yesterday's close
         assert why_not(at(8, 41), dt.date(2026, 12, 29), dt.date(2026, 12, 29)) is None
