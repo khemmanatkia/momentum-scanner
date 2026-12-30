@@ -9,7 +9,9 @@
 Not investment advice. Test results are in the momentum-trading skill.
 """
 import datetime as dt
+import functools
 import math
+import operator
 import pathlib
 import sys
 import time
@@ -62,31 +64,47 @@ def dip_plan(c, v, start=START):
     up, down = (m.clip(lower=0).ewm(alpha=0.5, min_periods=5).mean() for m in (move, -move))
     traded, bounced = (c * v).rolling(20, min_periods=16).mean(), c > c.rolling(5, min_periods=4).mean()
     rise, rsi = c / c.shift(126), 100 * up / (up + down)
-    usable = (traded >= 500e6) & (c >= 6.67) & ~bounced & ~c.columns.isin(WHOLE_ONLY)
-    dip = usable & (rsi < 15) & rise.ge((q > q.shift(3)).map({False: 1.3, True: 1.5}), axis=0)  # up 30% in 6 months, 50% when the market has been rising
+    tests = {
+        "trade $500M+ a day": traded >= 500e6,
+        "cost $6.67+": c >= 6.67,
+        "are not over their 5-day average": ~bounced,
+        "are sold in parts at Webull": (c > 0) & ~c.columns.isin(WHOLE_ONLY),
+        "have an RSI(2) under 15": rsi < 15,
+        "rose 30%+ in 6 months (50%+ while QQQ is over its close of 3 days before)": rise.ge((q > q.shift(3)).map({False: 1.3, True: 1.5}), axis=0),
+    }
+    *basic, oversold, risen = tests.values()
+    usable = functools.reduce(operator.and_, basic)
+    dip = usable & oversold & risen
     small_dip = usable & (rsi < 50) & (rise > 0)  # for nights that would have no order; rise is empty in a stock's first 6 months
     strong_dip = small_dip & (rise >= 1.3)
     day = (c / c.shift(1) - 1).where(traded.shift(1).rank(axis=1, ascending=False) <= 200)
     strong = (day.where(rise.shift(1) >= 1.3).mean(axis=1) - day.mean(axis=1)).rolling(5).sum() * 100  # the strong stocks as a group against all big stocks, 5 days
     held, parts = {}, 0  # stock: (the night it was bought, the kind of trade); parts in the chip fund
     for i in range(c.index.searchsorted(pd.Timestamp(start)) - 1, len(c)):
-        sell = [t for t, (k, _) in held.items() if bounced[t].iloc[i] or i - k >= 10]
+        since = {t: (i - k, bool(bounced[t].iloc[i])) for t, (k, _) in held.items()}  # (nights held, over its 5-day average)
+        sell = [t for t, (nights, over) in since.items() if over or nights >= 10]
         keep = {t: k for t, k in held.items() if t not in sell}
         fund = "NOTHING" if not parts else "HOLD" if fell.iloc[i] else "SELL"
         free = 5 - len(keep) - parts * (fund == "HOLD")
-        want = free if rates_ok.iloc[i] and fell.iloc[i] and not fell.iloc[i - 1] and not parts else 0
+        fund_ok = {"QQQ fell last night": bool(fell.iloc[i]), "but not the night before": not fell.iloc[i - 1], "TIP is not lower than 60 days ago": bool(rates_ok.iloc[i]), "the fund is not held yet": not parts}
+        want = free if all(fund_ok.values()) else 0
         if want:
             fund, free = "BUY", free - want
         parts = int(want or parts * (fund == "HOLD"))
         best = lambda m: [*traded.iloc[i][m.iloc[i]].drop([*held], errors="ignore").nlargest(1).index]
         kinds, kind = [x for _, x in keep.values()], "normal"
-        buy = best(dip) if strong.iloc[i] < 0 and free and kinds.count("normal") < 4 else []
+        stock_ok = {"the strong stocks fell as a group": bool(strong.iloc[i] < 0), "money is free": bool(free), "fewer than 4 are held": kinds.count("normal") < 4}
+        buy = best(dip) if all(stock_ok.values()) else []
         if not (sell or buy or fund in ("BUY", "SELL")) and free:  # an extra trade: a strong stock, 2 at most, or else any big one
             kind, buy = "strong", best(strong_dip) if kinds.count("strong") < 2 else []
             if not buy:
                 kind, buy = "big", best(small_dip)
         held = keep | {t: (i, kind) for t in buy}
-    return {"fund": fund, "parts": parts, "sell": sell, "buy": buy, "extra": kind != "normal", "hold": [*keep], "strong": strong.iloc[-1]}
+    ok = pd.concat({k: x.iloc[-1] for k, x in tests.items()}, axis=1)
+    big = lambda m: [*traded.iloc[-1][m].nlargest(5).index]
+    near = {t: ok.columns[~ok.loc[t]][0] for t in big(ok.iloc[:, 0] & (ok.sum(axis=1) == len(tests) - 1))}  # they miss one test only
+    why = {"fund": fund_ok, "stock": stock_ok, "funnel": ok.cumprod(axis=1).sum().to_dict(), "passed": big(ok.all(axis=1)), "near": near, "held": since}
+    return {"fund": fund, "parts": parts, "sell": sell, "buy": buy, "extra": kind != "normal", "hold": [*keep], "strong": strong.iloc[-1], "why": why}
 
 
 def all_pages(ask, pauses=(5, 20, 60)):
@@ -150,10 +168,15 @@ def listed(n=None):
     return LIST.read_text().split()[:n]
 
 
+def trading_days(d):
+    """Without US holidays: on some of them Yahoo has a row in which only ^VIX has a price."""
+    return d[d["Close"].notna().mean(axis=1) > 0.5]
+
+
 def daily(names, period):
     """Daily bars up to yesterday."""
     d = bars(names, period=period, interval="1d")
-    d = d[d.index.date < dt.datetime.now(NY).date()]  # today's bar is unfinished
+    d = trading_days(d[d.index.date < dt.datetime.now(NY).date()])  # today's bar is unfinished
     return d.loc[:, d.columns.get_level_values(1).isin(d["Close"].iloc[-1].dropna().index)]
 
 
@@ -197,6 +220,14 @@ def dip(pot):
     print(f"CHIP FUND {FUND}: {p['fund']}{f' {p['parts']} parts, ${p['parts'] * pot / 5:.2f}' if p['fund'] == 'BUY' else ''} (last close {c[FUND].iloc[-1]:.2f})")
     for what in ("sell", "buy", "hold"):
         print(f"{what.upper()} stocks: {', '.join(f'{t} (last close {c[t].iloc[-1]:.2f})' for t in p[what]) or 'none'}{f', ${pot / 5:.2f}' + ' (extra trade)' * p['extra'] if what == 'buy' and p['buy'] else ''}")
+    why, names = p["why"], c.columns.intersection(listed(700))
+    yes = lambda checks: ", ".join(f"{k}: {'YES' if ok else 'NO'}" for k, ok in checks.items())
+    print(f"CHECK prices: {len(names)} of 700 stocks, last day {c.index[-1]:%a %d %b}")
+    print(f"CHECK the chip fund is bought when all are YES: {yes(why['fund'])}")
+    print(f"CHECK a dipped stock is bought when all are YES: {yes(why['stock'])}")
+    print(f"CHECK {len(names)} stocks: {', then '.join(f'{n} {k}' for k, n in why['funnel'].items())}: {', '.join(why['passed']) or 'none'}")
+    print(f"CHECK one test missing: {', '.join(f'{t} ({k}: NO)' for t, k in why['near'].items()) or 'none'}")
+    print(f"CHECK held stocks: {', '.join(f'{t} {n} of 10 nights, over its 5-day average: {"YES" if over else "NO"}' for t, (n, over) in why['held'].items()) or 'none'}")
 
 
 def refresh():
@@ -269,8 +300,15 @@ def _self_test():
     coin = [x.iloc[:-2].rename(columns={"UP": "COIN"}) for x in (c, v)]
     assert dip_plan(*coin, days[-2])["buy"] == ["UP2"]  # Webull sells no part of a COIN share: the next stock
     assert first["strong"] < 0 < dip_plan(c.iloc[:-5], v.iloc[:-5], days[-6])["strong"]  # the strong ones fell just now; before that they rose more than FLAT
+    # the checklist: how many stocks are left after each test, and every yes or no behind the night's orders
+    assert [*first["why"]["funnel"].values()] == [4, 4, 3, 3, 2, 2] and all(first["why"]["stock"].values()) and (first["why"]["passed"], first["why"]["near"]) == (["UP", "UP2"], {}), first
+    assert [*first["why"]["fund"].values()] == [False, True, True, True], first  # QQQ did not fall
+    assert all(plan["why"]["fund"].values()) and [*plan["why"]["stock"].values()] == [True, False, True] and plan["why"]["held"] == {"UP": (2, False)}, plan  # no money left
     after = dip_plan(c.iloc[:-1], v.iloc[:-1], days[-2])  # both stocks are back over their 5-day average
     assert (after["buy"], after["sell"], after["hold"]) == ([], ["UP"], []), after
+    # a US holiday: Yahoo has a row with ^VIX only, and the fall of the day after it must not get lost
+    prices = pd.concat({"Close": pd.DataFrame({"QQQ": [100.0, None, 99.0], "UP": [1.0, None, 2.0], "^VIX": [15.0, 16.0, 17.0]})}, axis=1)
+    assert [*trading_days(prices)["Close"]["QQQ"]] == [100.0, 99.0]
     # refresh: the list is ordered by money traded, and a new list may not change what is held
     row = lambda t, price, **vol: {"symbol": t, "regularMarketPrice": price, **vol}
     rows = [row("THIN", 10.0, averageDailyVolume3Month=1e6, averageDailyVolume10Day=1e6), row("MID", 50.0, averageDailyVolume3Month=1e6, averageDailyVolume10Day=0), row("NEW", 100.0, averageDailyVolume10Day=2e6)]
@@ -287,6 +325,7 @@ def _self_test():
     c.iloc[-1, 0] = 101
     plan = dip_plan(c, v, days[-2])
     assert plan["buy"] == ["UP"] and plan["extra"]  # not a normal trade any more, but the night has no other order
+    assert plan["why"]["near"] == {"UP": [*plan["why"]["funnel"]][-1]}, plan  # it misses the last test only: up 50% in 6 months
     c.loc[days[-4]:, "FLAT"] = 98.0
     assert dip_plan(c, v, days[-2])["buy"] == ["UP"]  # FLAT dipped too and is traded more, but a strong stock comes first
     none = c.assign(UP=[100 + k * 0.1 for k in range(len(c))])

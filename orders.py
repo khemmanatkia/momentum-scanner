@@ -267,7 +267,7 @@ def show(w):
 
 def look():
     w, (plan, until) = webull(), tonight()
-    print(f"PLAN after the close of {until}: {plan}. {why_not(now(), until, last_session()) or 'Up to date'}")
+    print(f"PLAN after the close of {until}: { {k: x for k, x in plan.items() if k != 'why'} }. {why_not(now(), until, last_session()) or 'Up to date'}")
     if not w.login():
         return print("LOGIN NEEDED: run `python orders.py login` and approve it in the Webull app")
     w.open()
