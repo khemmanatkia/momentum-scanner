@@ -1,6 +1,7 @@
 """Plans next to the breakout scan.
 
-    python night.py dip 100              # before the open: what to buy, hold and sell tonight with a pot of $100 (chip fund USD + strong stocks after a dip)
+    python night.py dip 100              # before the open: tonight's orders with $100 in cash (chip fund USD + strong stocks after a dip)
+    python night.py dip 40 USD=1.4 NVDA=0.05@2026-12-29   # the same when shares are held: how many, and for a stock the day it was bought
     python night.py panic                # from 8:57 New York: has the market fallen enough tonight, and what to buy right after the open
     python night.py overnight            # from 11:20 New York: the 3 strongest big stocks, to hold until tomorrow's open
     python night.py refresh              # every 3 months: a new liquid_stocks.txt
@@ -15,16 +16,20 @@ import operator
 import pathlib
 import sys
 import time
+from unittest import mock
 
 import pandas as pd
+import requests
 
 from watch import NY
 
 # shortcut: fixed list of the companies that trade >= $30M a day, biggest first; `refresh` rewrites it every 3 months
 LIST = pathlib.Path(__file__).with_name("liquid_stocks.txt")
-START = "2026-12-29"  # the dip plan's first night; its stocks are replayed from here, so nothing has to be stored
 FUND = "USD"  # ProShares Ultra Semiconductors, 2x chip stocks (not dollars); SOXL until 29 Dec 2026, but Webull refuses 3x funds for this account
+KEYS = ["QQQ", "SMH", "TIP", FUND]  # the dip plan does not work without the prices of these four
 WHOLE_ONLY = ["COIN"]  # Webull takes no order for a part of these shares (get_instruments: fractionable false; 1 of the 301 biggest on 29 Dec 2026)
+HALF, STOCK, EXTRA = 0.5, 0.2, 0.07  # of the pot: what the chip fund keeps while chips rise, a stock after a dip, an extra trade
+LEAST, DRIFT = 0.05, 0.08  # of the pot: a smaller order is not worth it; the chip fund is left alone while it is this close to its half
 PANIC_PCT = 2.0  # % of liquid stocks that must be down 10%+ in 5 days AND trade 2%+ lower before the open
 
 
@@ -54,13 +59,17 @@ def panic_picks(s, now):
     return len(fall) / len(big) * 100, pick.nsmallest(3, "gap")
 
 
-def dip_plan(c, v, start=START):
-    """c, v: daily closes and volumes up to yesterday; c also holds QQQ and TIP. What to do tonight, found by replaying every night since start.
-    The money is 5 parts: a stock takes 1, the chip fund all that are free (the user's choice, 29 Dec 2026)."""
-    q, tip = c["QQQ"], c["TIP"].ffill()
-    rates_ok = tip >= tip.shift(60)  # no chip fund while interest rates after inflation rise (TIP falls)
-    c = c.drop(columns=["QQQ", FUND, "TIP", "^VIX"], errors="ignore")
-    v, move, fell = v[c.columns], c.diff(), q.diff() < 0
+def dip_plan(c, v, cash, held, skip=()):
+    """Tonight's orders from the daily closes and volumes up to yesterday (c also holds QQQ, SMH, TIP) and from what the account really holds:
+    cash in dollars, held = {ticker: (shares, the day it was bought, a price in case c has none)}. Nothing is remembered from other nights, so an order that failed is planned again.
+    An order is (side, ticker, amount, dollars at the last close). The amount is shares for a sale, dollars for a buy, inf for all there is."""
+    q, chips, tip, last = c["QQQ"], c["SMH"].ffill(), c["TIP"].ffill(), c.ffill().iloc[-1]
+    fell, rates_ok = q.diff() < 0, tip >= tip.shift(60)  # TIP falls when interest rates after inflation rise
+    began = fell & ~fell.shift(fill_value=False)  # inside a run of falls the rates of its first night count
+    all_in = {"QQQ fell last night": fell, "interest rates were fine when this run of falls began": rates_ok.where(began | ~fell).ffill().eq(True)}
+    half = {"chips are over their 200-day average": chips > chips.rolling(200).mean(), "interest rates are fine now": rates_ok}
+    c = c.drop(columns=["QQQ", FUND, "TIP", "SMH", "^VIX"], errors="ignore")
+    v, move = v[c.columns], c.diff()
     up, down = (m.clip(lower=0).ewm(alpha=0.5, min_periods=5).mean() for m in (move, -move))
     traded, bounced = (c * v).rolling(20, min_periods=16).mean(), c > c.rolling(5, min_periods=4).mean()
     rise, rsi = c / c.shift(126), 100 * up / (up + down)
@@ -68,43 +77,67 @@ def dip_plan(c, v, start=START):
         "trade $500M+ a day": traded >= 500e6,
         "cost $6.67+": c >= 6.67,
         "are not over their 5-day average": ~bounced,
-        "are sold in parts at Webull": (c > 0) & ~c.columns.isin(WHOLE_ONLY),
+        "are sold in parts at Webull": (c > 0) & ~c.columns.isin([*WHOLE_ONLY, *skip]),
         "have an RSI(2) under 15": rsi < 15,
         "rose 30%+ in 6 months (50%+ while QQQ is over its close of 3 days before)": rise.ge((q > q.shift(3)).map({False: 1.3, True: 1.5}), axis=0),
     }
     *basic, oversold, risen = tests.values()
     usable = functools.reduce(operator.and_, basic)
-    dip = usable & oversold & risen
     small_dip = usable & (rsi < 50) & (rise > 0)  # for nights that would have no order; rise is empty in a stock's first 6 months
-    strong_dip = small_dip & (rise >= 1.3)
     day = (c / c.shift(1) - 1).where(traded.shift(1).rank(axis=1, ascending=False) <= 200)
-    strong = (day.where(rise.shift(1) >= 1.3).mean(axis=1) - day.mean(axis=1)).rolling(5).sum() * 100  # the strong stocks as a group against all big stocks, 5 days
-    held, parts = {}, 0  # stock: (the night it was bought, the kind of trade); parts in the chip fund
-    for i in range(c.index.searchsorted(pd.Timestamp(start)) - 1, len(c)):
-        since = {t: (i - k, bool(bounced[t].iloc[i])) for t, (k, _) in held.items()}  # (nights held, over its 5-day average)
-        sell = [t for t, (nights, over) in since.items() if over or nights >= 10]
-        keep = {t: k for t, k in held.items() if t not in sell}
-        fund = "NOTHING" if not parts else "HOLD" if fell.iloc[i] else "SELL"
-        free = 5 - len(keep) - parts * (fund == "HOLD")
-        fund_ok = {"QQQ fell last night": bool(fell.iloc[i]), "but not the night before": not fell.iloc[i - 1], "TIP is not lower than 60 days ago": bool(rates_ok.iloc[i]), "the fund is not held yet": not parts}
-        want = free if all(fund_ok.values()) else 0
-        if want:
-            fund, free = "BUY", free - want
-        parts = int(want or parts * (fund == "HOLD"))
-        best = lambda m: [*traded.iloc[i][m.iloc[i]].drop([*held], errors="ignore").nlargest(1).index]
-        kinds, kind = [x for _, x in keep.values()], "normal"
-        stock_ok = {"the strong stocks fell as a group": bool(strong.iloc[i] < 0), "money is free": bool(free), "fewer than 4 are held": kinds.count("normal") < 4}
-        buy = best(dip) if all(stock_ok.values()) else []
-        if not (sell or buy or fund in ("BUY", "SELL")) and free:  # an extra trade: a strong stock, 2 at most, or else any big one
-            kind, buy = "strong", best(strong_dip) if kinds.count("strong") < 2 else []
-            if not buy:
-                kind, buy = "big", best(small_dip)
-        held = keep | {t: (i, kind) for t in buy}
+    strong = (day.where(rise.shift(1) >= 1.3).mean(axis=1) - day.mean(axis=1)).rolling(5).sum().iloc[-1] * 100  # the strong stocks as a group against all big stocks, 5 days
+
+    worth = {t: n * last.get(t, price) for t, (n, _, price) in held.items()}
+    worth = {t: x for t, x in worth.items() if x >= 1 or t != FUND}  # crumbs of the fund wait for its next round
+    pot = cash + sum(worth.values())
+    since = {t: (int((c.index >= pd.Timestamp(held[t][1])).sum()), t in c and bool(bounced[t].iloc[-1])) for t in worth if t != FUND}  # (nights held, over its 5-day average)
+    sell = [t for t, (nights, over) in since.items() if over or nights >= 10]
+    orders, free, least = [("SELL", t, math.inf, worth[t]) for t in sell], cash + sum(worth[t] for t in sell), max(LEAST * pot, 1)
+    now = lambda checks: {k: bool(x.iloc[-1]) for k, x in checks.items()}
+    all_in, half = now(all_in), now(half)
+    fund, keep = worth.get(FUND, 0), HALF * pot * all(half.values())
+    if all(all_in.values()):
+        if free >= least:
+            orders, free = [*orders, ("BUY", FUND, math.inf, free)], 0
+    elif fund and not keep:
+        orders, free = [*orders, ("SELL", FUND, math.inf, fund)], free + fund
+    elif fund - keep > DRIFT * pot:
+        orders, free = [*orders, ("SELL", FUND, held[FUND][0] * (1 - keep / fund), fund - keep)], free + fund - keep
+    elif keep - fund > DRIFT * pot and free >= least:
+        spend = min(keep - fund, free)
+        orders, free = [*orders, ("BUY", FUND, spend, spend)], free - spend
+    best = lambda m: [*traded.iloc[-1][m.iloc[-1]].drop([*held], errors="ignore").nlargest(1).index]
+    stock = {"the strong stocks fell as a group": bool(strong < 0), "money is free": bool(free >= least)}
+    buy, size = best(usable & oversold & risen) if all(stock.values()) else [], STOCK
+    if not buy and all(o[3] < 1 for o in orders) and free >= least:  # an extra trade: a strong stock, or else any big one
+        buy, size = best(small_dip & (rise >= 1.3)) or best(small_dip), EXTRA
+    orders += [("BUY", t, min(size * pot, free), min(size * pot, free)) for t in buy]
+
     ok = pd.concat({k: x.iloc[-1] for k, x in tests.items()}, axis=1)
     big = lambda m: [*traded.iloc[-1][m].nlargest(5).index]
     near = {t: ok.columns[~ok.loc[t]][0] for t in big(ok.iloc[:, 0] & (ok.sum(axis=1) == len(tests) - 1))}  # they miss one test only
-    why = {"fund": fund_ok, "stock": stock_ok, "funnel": ok.cumprod(axis=1).sum().to_dict(), "passed": big(ok.all(axis=1)), "near": near, "held": since}
-    return {"fund": fund, "parts": parts, "sell": sell, "buy": buy, "extra": kind != "normal", "hold": [*keep], "strong": strong.iloc[-1], "why": why}
+    why = {"all": all_in, "half": half, "stock": stock, "funnel": ok.cumprod(axis=1).sum().to_dict(), "passed": big(ok.all(axis=1)), "near": near, "held": since}
+    return {"orders": orders, "extra": bool(buy) and size == EXTRA, "hold": [t for t in worth if ("SELL", t, math.inf) not in {o[:3] for o in orders}], "pot": pot, "cash": cash, "strong": strong, "held": held, "last": last, "why": why}
+
+
+def report(p):
+    """The plan in words, for the nightly email"""
+    yes = lambda checks: ", ".join(f"{k}: {'YES' if ok else 'NO'}" for k, ok in checks.items())
+    price = lambda t: f"(last close {p['last'][t]:.2f})" if t in p["last"] else "(no price any more)"
+    why, n = p["why"], {t: x[0] for t, x in p["held"].items()}
+    lines = [f"POT ${p['pot']:.2f}, of it ${p['cash']:.2f} in cash"]
+    for side, t, amount, dollars in p["orders"]:
+        what = {("SELL", True): f"all {n.get(t, 0):g} shares, about", ("SELL", False): f"{amount:.4f} of {n.get(t, 0):g} shares, about", ("BUY", True): "all the free money, about", ("BUY", False): "for"}[side, amount == math.inf]
+        lines += [f"{side} {t}: {what} ${dollars:.2f} {price(t)}{' (extra trade)' if side == 'BUY' and t != FUND and p['extra'] else ''}"]
+    return "\n".join([
+        *lines, *(["NO ORDERS TONIGHT"] if not p["orders"] else []),
+        *(f"HOLD {t}: {n[t]:g} shares {price(t)}" for t in p["hold"]),
+        f"CHECK all the free money goes into {FUND} when both are YES: {yes(why['all'])}",
+        f"CHECK {FUND} keeps half of the pot when both are YES: {yes(why['half'])}",
+        f"CHECK a dipped stock is bought when both are YES: {yes(why['stock'])}",
+        f"CHECK {', then '.join(f'{k} {x}' for x, k in why['funnel'].items())}: {', '.join(why['passed']) or 'none'}",
+        f"CHECK one test missing: {', '.join(f'{t} ({k}: NO)' for t, k in why['near'].items()) or 'none'}",
+        f"CHECK held stocks: {', '.join(f'{t} {k} of 10 nights, over its 5-day average: {"YES" if over else "NO"}' for t, (k, over) in why['held'].items()) or 'none'}"])
 
 
 def all_pages(ask, pauses=(5, 20, 60)):
@@ -127,12 +160,6 @@ def biggest(rows):
     get = lambda r, k: r.get(k) or 0  # a new listing has no 3-month volume yet
     worth = {r["symbol"]: get(r, "regularMarketPrice") * max(get(r, "averageDailyVolume3Month"), get(r, "averageDailyVolume10Day")) for r in rows}
     return sorted((t for t in worth if worth[t] >= 30e6), key=worth.get, reverse=True)
-
-
-def same_position(c, v, old, new, start=START):
-    """dip_plan() replays every night with today's list. Does it say the same is held tonight with both lists?"""
-    a, b = (dip_plan(c[c.columns.intersection([*names, "QQQ", "TIP"])], v, start) for names in (old, new))
-    return all((a[k], {*a["sell"], *a["hold"]}) == (b[k], {*b["sell"], *b["hold"]}) for k in ("fund", "parts"))
 
 
 def past_nights(d, h):
@@ -188,8 +215,9 @@ def today(tickers, pauses=(5, 10), **kw):
 
 
 def wait(hhmmss):
-    left = (dt.datetime.combine(dt.datetime.now(NY).date(), dt.time.fromisoformat(hhmmss), NY) - dt.datetime.now(NY)).total_seconds()
-    time.sleep(max(0, left))
+    end = dt.datetime.combine(dt.datetime.now(NY).date(), dt.time.fromisoformat(hhmmss), NY)
+    while (left := (end - dt.datetime.now(NY)).total_seconds()) > 0:
+        time.sleep(min(left, 10))  # one long sleep would end late if the machine is put to sleep meanwhile
 
 
 def panic():
@@ -208,26 +236,71 @@ def panic():
         print(pick[["now", "gap", "r1", "r5", "atr"]].round(2).to_string())
 
 
+def alpaca(path, **query):
+    """Alpaca's free market data, the second price source. The key is added on the way out, it is not in this program."""
+    r = requests.get(f"https://data.alpaca.markets/v2/stocks/{path}", params=query, timeout=30)
+    r.raise_for_status()
+    return r.json()
+
+
+def second(names):
+    """(closes, volumes) up to yesterday from the second source"""
+    today, both = dt.datetime.now(NY).date(), []
+    for tickers, adjustment in ((names, "split"), (KEYS[:3], "all")):
+        rows, page = [], None
+        while page or not rows:
+            d = alpaca("bars", symbols=",".join(tickers).replace("-", "."), timeframe="1Day", start=today - dt.timedelta(420), end=f"{today - dt.timedelta(1)}T23:59:59Z", adjustment=adjustment, feed="sip", limit=10000, page_token=page)
+            rows, page = rows + [(t.replace(".", "-"), pd.Timestamp(b["t"][:10]), b["c"], b["v"]) for t, x in d["bars"].items() for b in x], d["next_page_token"]
+            if not rows:
+                raise ValueError("no prices")
+        both += [pd.DataFrame(rows, columns=["t", "day", "Close", "Volume"]).pivot(index="day", columns="t")]
+    d, whole = both
+    return d["Close"].assign(**{t: whole["Close"][t] for t in KEYS[:3]}), d["Volume"]
+
+
 def dip_prices(names):
-    d = daily([*names, "QQQ", FUND, "TIP", "^VIX"], "2y")  # shortcut: 2 years reach back to START until mid-2028, then move START forward
-    return d["Close"].assign(QQQ=d["Adj Close"]["QQQ"], TIP=d["Adj Close"]["TIP"]), d["Volume"]  # adjusted: a dividend is not a fall
+    """(closes, volumes, where they are from). Yahoo's, checked against the second source; all of the second source's if Yahoo is late or has holes."""
+    names, why = [*dict.fromkeys([*names, *KEYS])], ""
+    try:
+        check = second(KEYS)[0][KEYS].dropna()
+    except Exception:
+        check = None
+    try:
+        d = daily([*names, "^VIX"], "2y")
+        c, v = d["Close"].assign(**{t: d["Adj Close"][t] for t in KEYS[:3] if t in d["Adj Close"]}), d["Volume"]  # adjusted: a dividend is not a fall
+        missing = [t for t in names if t not in c]
+        if {*missing} & {*KEYS} or len(missing) > 0.05 * len(names):
+            why = f"has no close of {len(missing)} of {len(names)} tickers"
+        elif check is not None and c.index[-1] < check.index[-1]:
+            why = "is a day late"
+    except Exception as e:
+        why = f"does not answer ({type(e).__name__})"
+    if why and check is None:
+        sys.exit(f"NO PRICES: Yahoo {why}, and the second source does not answer")
+    if why:
+        return *second(names), f"all from the second source, because Yahoo {why}"
+    if check is None or check.index[-1] < c.index[-1]:
+        return c, v, "Yahoo alone, the second source has no close of the last day"
+    yahoo, other = ((x[KEYS].ffill().iloc[-1] / x[KEYS].ffill().iloc[-2] - 1) * 100 for x in (c, check))
+    far = ((yahoo - other).abs() > 0.5).any()  # in ten years the two were never that far apart
+    return c, v, f"{'THE SOURCES DISAGREE' if far else 'two sources agree'}: {', '.join(f'{t} {yahoo[t]:+.2f}% and {other[t]:+.2f}%' for t in KEYS)}"
 
 
-def dip(pot):
-    c, v = dip_prices(listed(700))
-    p, vix, tip = dip_plan(c, v), c["^VIX"].dropna(), c["TIP"].dropna()
-    print(f"QQQ closed {(c['QQQ'].iloc[-1] / c['QQQ'].iloc[-2] - 1) * 100:+.2f}% on {c.index[-1]:%a %d %b}, VIX {vix.iloc[-1]:.1f}, TIP {(tip.iloc[-1] / tip.iloc[-61] - 1) * 100:+.1f}% in 60 days, strong stocks {p['strong']:+.1f}% against all big stocks in 5 days")
-    print(f"CHIP FUND {FUND}: {p['fund']}{f' {p['parts']} parts, ${p['parts'] * pot / 5:.2f}' if p['fund'] == 'BUY' else ''} (last close {c[FUND].iloc[-1]:.2f})")
-    for what in ("sell", "buy", "hold"):
-        print(f"{what.upper()} stocks: {', '.join(f'{t} (last close {c[t].iloc[-1]:.2f})' for t in p[what]) or 'none'}{f', ${pot / 5:.2f}' + ' (extra trade)' * p['extra'] if what == 'buy' and p['buy'] else ''}")
-    why, names = p["why"], c.columns.intersection(listed(700))
-    yes = lambda checks: ", ".join(f"{k}: {'YES' if ok else 'NO'}" for k, ok in checks.items())
-    print(f"CHECK prices: {len(names)} of 700 stocks, last day {c.index[-1]:%a %d %b}")
-    print(f"CHECK the chip fund is bought when all are YES: {yes(why['fund'])}")
-    print(f"CHECK a dipped stock is bought when all are YES: {yes(why['stock'])}")
-    print(f"CHECK {len(names)} stocks: {', then '.join(f'{n} {k}' for k, n in why['funnel'].items())}: {', '.join(why['passed']) or 'none'}")
-    print(f"CHECK one test missing: {', '.join(f'{t} ({k}: NO)' for t, k in why['near'].items()) or 'none'}")
-    print(f"CHECK held stocks: {', '.join(f'{t} {n} of 10 nights, over its 5-day average: {"YES" if over else "NO"}' for t, (n, over) in why['held'].items()) or 'none'}")
+def dip(cash, *shares):
+    held = {}
+    for x in shares:
+        t, n = x.split("=")
+        n, _, day = n.partition("@")
+        held[t] = (float(n), day or dt.datetime.now(NY).date(), 0)
+    c, v, source = dip_prices([*listed(700), *held])
+    print(market(c), report(dip_plan(c, v, float(cash), held)), f"CHECK prices: {source}", sep="\n")
+
+
+def market(c):
+    """What the closes say, in one line"""
+    move, vix = lambda t, n: (c[t].dropna().iloc[-1] / c[t].dropna().iloc[-1 - n] - 1) * 100, c["^VIX"].dropna().iloc[-1] if "^VIX" in c else math.nan
+    average = c["SMH"].rolling(200).mean().iloc[-1]
+    return f"QQQ closed {move('QQQ', 1):+.2f}% on {c.index[-1]:%a %d %b}, VIX {vix:.1f}, TIP {move('TIP', 60):+.1f}% in 60 days, chips (SMH) {(c['SMH'].iloc[-1] / average - 1) * 100:+.0f}% against their 200-day average, prices of {len(c.columns)} tickers"
 
 
 def refresh():
@@ -240,8 +313,6 @@ def refresh():
     print(f"{len(rows)} companies, {len(new)} trade >= $30M a day (old list {len(old)}). New among the 700 biggest: {len(came)}: {' '.join(came[:20])}. Gone: {len(went)}: {' '.join(went[:20])}", flush=True)
     if len(went) > 50:
         return print("KEPT the old list: Yahoo's answer looks incomplete")
-    if not same_position(*dip_prices({*old[:700], *new[:700]}), old[:700], new[:700]):
-        return print("KEPT the old list: with the new one the plan would think something else is held; try again tomorrow")
     LIST.write_text("".join(" ".join(new[k:k + 20]) + "\n" for k in range(0, len(new), 20)))
     print("WROTE the new list")
 
@@ -275,69 +346,177 @@ def _self_test():
     pct, pick = panic_picks(s, pd.Series({"S0": 40.0, "S1": 38.0, "S2": 41.0, "S3": 21.0, "S9": 40.0}))
     assert pct == 3.0 and list(pick.index) == ["S1", "S0"], (pct, pick)  # S2 is only 2.4% lower, S3 was split 2:1, S9 never fell before today
     assert panic_picks(s, pd.Series({"S0": 40.0}))[0] == 1.0
-    # dip: the chip fund follows the last two QQQ closes; a strong, heavily traded stock is bought after a dip and sold once it is back over its 5-day average
-    days = pd.date_range("2026-01-01", periods=145, freq="B")
-    c = pd.DataFrame({"QQQ": 100.0, "BIG": 100.0, "UP": 100.0, "UP2": 100.0, "FLAT": 100.0, "TIP": 100.0, "^VIX": 15.0}, index=days)
+    # dip: 260 evenings of prices; UP, UP2 and BIG jumped 85 evenings ago, UP and UP2 dipped on the last evening but 2
+    days = pd.date_range("2026-01-01", periods=260, freq="B")
+    c = pd.DataFrame({"QQQ": 100.0, "BIG": 100.0, "UP": 100.0, "UP2": 100.0, "FLAT": 100.0, "TIP": 100.0, "SMH": 100.0, FUND: 40.0, "^VIX": 15.0}, index=days)
     for t, last in {"UP": 170, "UP2": 160, "BIG": 160}.items():
-        c.loc[days[60:], t] = [last + k * 0.1 for k in range(85)]
+        c.loc[days[175:], t] = [last + k * 0.1 for k in range(85)]
     c.loc[days[-4], ["UP", "UP2"]] *= 0.95
     c.loc[days[-3], ["UP", "UP2"]] *= 0.9
-    v = c * 0 + [9e6, 9e6, 5e6, 4e6, 9e6, 0, 0]
-    for last3, act in {(100, 101, 99): ("BUY", 5), (100, 99, 98): ("HOLD", 5), (100, 99, 99.5): ("SELL", 0), (100, 101, 101): ("NOTHING", 0)}.items():
-        c.iloc[-3:, 0] = last3
-        plan = dip_plan(c, v, days[-2])
-        assert (plan["fund"], plan["parts"]) == act, last3
-    c.iloc[-3:, 0] = (100, 101, 99)
-    low = c.copy()
-    low.loc[days[-2]:, "UP"] *= 0.8
-    low.iloc[-3:, 0] = (100, 101, 99)
-    plan = dip_plan(low, v, days[-2])
-    assert (plan["fund"], plan["parts"], plan["hold"], plan["buy"]) == ("BUY", 4, ["UP"], []), plan  # a stock is still held: the fund takes all the money that is left
-    assert dip_plan(c.assign(TIP=[100.0] * 144 + [99.0]), v, days[-2])["fund"] == "NOTHING"  # rates rise: none
-    first = dip_plan(c.iloc[:-2], v.iloc[:-2], days[-2])
-    assert (first["buy"], first["extra"], first["sell"], first["hold"]) == (["UP"], False, [], []), first  # BIG did not dip, FLAT never rose, UP2 is traded less
-    assert dip_plan(c.iloc[:-2].assign(**{FUND: c["UP"]}), v.iloc[:-2].assign(**{FUND: 9e8}), days[-2])["buy"] == ["UP"]  # the chip fund itself is never bought as a stock
-    coin = [x.iloc[:-2].rename(columns={"UP": "COIN"}) for x in (c, v)]
-    assert dip_plan(*coin, days[-2])["buy"] == ["UP2"]  # Webull sells no part of a COIN share: the next stock
-    assert first["strong"] < 0 < dip_plan(c.iloc[:-5], v.iloc[:-5], days[-6])["strong"]  # the strong ones fell just now; before that they rose more than FLAT
+    v = c * 0 + [9e6, 9e6, 5e6, 4e6, 9e6, 0, 0, 9e8, 0]
+
+    def plan(c, cash=100.0, skip=(), **held):
+        p = dip_plan(c, v.reindex(index=c.index, columns=c.columns), cash, held, skip)
+        assert "None" not in (said := report(p)) and "nan" not in said, said
+        return p, [(side, t, round(n, 4)) for side, t, n, _ in p["orders"]]
+
+    # the chip fund follows QQQ and what the account really holds. 2.5 shares are $100
+    fund, was, every = c[["QQQ", "FLAT", "TIP", "SMH", FUND]], days[-3], math.inf
+    chips, rates = {"SMH": [100.0] * 200 + [130.0] * 55 + [120.0] * 5}, {"TIP": [100.0] * 257 + [99.0] * 3}
+    for last3, more, cash, shares, out in (
+        ((100, 101, 99), {}, 100, 0, [("BUY", FUND, every)]),  # the first fall: all the free money
+        ((100, 99, 98), {}, 100, 0, [("BUY", FUND, every)]),  # it fell again and nothing is held: the order of the night before had failed
+        ((100, 99, 98), {}, 0, 2.5, []),  # it fell again: hold
+        ((100, 99, 98), {}, 30, 2.5, [("BUY", FUND, every)]),  # money that was paid in goes the same way
+        ((100, 99, 99.5), {}, 0, 2.5, [("SELL", FUND, every)]),  # it closed up
+        ((99, 99.5, 101), {}, 0, 2.5, [("SELL", FUND, every)]),  # up again and still held: the sale of the night before had failed
+        ((100, 101, 101), {}, 100, 0, []),
+        ((100, 101, 102), chips, 0, 2.5, [("SELL", FUND, 1.25)]),  # chips are over their 200-day average: half of the pot stays
+        ((100, 101, 102), chips, 100, 0, [("BUY", FUND, 50)]),
+        ((100, 101, 102), chips, 55, 1.125, []),  # 45% is close enough to half
+        ((100, 101, 102), chips, 40, 1.5, [("SELL", FUND, 0.25)]),
+        ((100, 101, 102), chips, 70, 0.75, [("BUY", FUND, 20)]),
+        ((100, 101, 99), chips, 50, 1.25, [("BUY", FUND, every)]),  # a fall: the other half goes in too
+        ((100, 101, 99), rates, 100, 0, []),  # interest rates rise: no chip fund, and no half of it either
+        ((100, 101, 102), chips | rates, 0, 2.5, [("SELL", FUND, every)]),
+        ((100, 99, 98), {"TIP": [100.0] * 259 + [99.0]}, 0, 2.5, []),  # rates count on the first night of a run of falls
+        ((100, 101, 99), {}, 5, 2.5, []),  # under 5% of the pot is not worth an order
+        ((99, 100, 101), {}, 10, 0.02, []),  # crumbs under $1 are not worth a sale
+        ((100, 101, 99), {}, 0.7, 0.25, []),  # nor a buy, although it is 7% of the pot
+    ):
+        x = fund.assign(**more)
+        x.iloc[-3:, 0] = last3
+        p, orders = plan(x, float(cash), **({FUND: (shares, was, None)} if shares else {}))
+        assert orders == out, (last3, [*more], cash, shares, orders)
+        assert round(p["pot"], 2) == round(cash + (shares * 40 if shares * 40 >= 1 else 0), 2)
+    assert p["orders"] == [] and "NO ORDERS TONIGHT" in report(p)
+    x = fund.assign(**chips)
+    x.iloc[-3:, 0] = (100, 101, 102)
+    assert plan(x, 0.0, **{FUND: (2.5, was, None)})[0]["orders"][0][3] == 50  # what the sale brings at the last close, in dollars
+
+    # a strong, heavily traded stock is bought after a dip with a fifth of the pot, and sold once it is back over its 5-day average or after 10 nights
+    dip = c.iloc[:-2]
+    first, orders = plan(dip)
+    assert (orders, first["extra"]) == ([("BUY", "UP", 20)], False), first  # BIG did not dip, FLAT never rose, UP2 is traded less
+    assert plan(dip, 200.0)[1] == [("BUY", "UP", 40)]
+    assert plan(dip, skip=["UP"])[1] == [("BUY", "UP2", 20)]  # left out tonight, for example because it is being bought out
+    assert plan(dip, 12.0, FLAT=(0.88, days[-4], None))[1] == [("BUY", "UP", 12)]  # less than a fifth is left
+    assert plan(dip, 4.0, FLAT=(0.96, days[-4], None))[1] == []  # under 5% is left
+    assert dip_plan(dip, v.loc[dip.index] / 2, 100.0, {}, ["UP"])["orders"] == []  # UP2 with $320M a day
+    slower = c.iloc[:-1].copy()
+    slower.loc[days[-2], ["UP", "UP2"]] = [165.0, 155.0]  # a little up again: still under its 5-day average, but RSI(2) is over 15
+    assert plan(slower)[1] == [("BUY", "UP", 7)]
+    coin = dip.rename(columns={"UP": "COIN"})
+    assert dip_plan(coin, v.rename(columns={"UP": "COIN"}).loc[coin.index], 100.0, {})["orders"][0][1] == "UP2"  # Webull sells no part of a COIN share: the next stock
+    assert first["strong"] < 0 < plan(c.iloc[:-5])[0]["strong"]  # the strong ones fell just now; before that they rose more than FLAT
+    p, orders = plan(dip, 80.0, UP=(0.13, days[-4], None))
+    assert [o[:2] for o in orders] == [("BUY", "UP2")], orders  # UP is held already: the next one
+    after = c.iloc[:-1]  # both stocks are back over their 5-day average
+    p, orders = plan(after, 80.0, UP=(0.13, days[-2], None))
+    assert orders == [("SELL", "UP", every)] and p["hold"] == [] and p["why"]["held"] == {"UP": (1, True)}, p  # and no extra trade, there is an order
+    assert plan(dip, 0.0, FLAT=(1.0, days[-12], None))[1][0] == ("SELL", "FLAT", every)  # 10 nights
+    assert plan(dip, 0.0, FLAT=(1.0, days[-11], None))[1] == []  # 9 nights
+    assert plan(slower, FLAT=(0.005, days[-12], None))[1] == [("SELL", "FLAT", every), ("BUY", "UP", 7.035)]  # the crumbs of a half-filled order are sold too, and do not stand in the way of the extra trade
+    fall = c.copy()
+    fall.iloc[-3:, 0] = (100, 101, 99)
+    p, orders = plan(fall, 10.0, UP=(0.5, days[-3], None))
+    assert orders == [("SELL", "UP", every), ("BUY", FUND, every)] and round(p["orders"][1][3], 2) == round(10 + 0.5 * c["UP"].iloc[-1], 2), p  # the sale comes first, its money goes into the fund
+    p, orders = plan(dip, 50.0, GONE=(1.0, days[-5], 50.0))  # no prices any more: it counts with the broker's price and is kept, for 10 nights at most
+    assert (round(p["pot"]), p["hold"], orders) == (100, ["GONE"], [("BUY", "UP", 20)]), p
+    assert ("SELL", "GONE", every) in plan(dip, 50.0, GONE=(1.0, days[-13], 50.0))[1]
+
     # the checklist: how many stocks are left after each test, and every yes or no behind the night's orders
-    assert [*first["why"]["funnel"].values()] == [4, 4, 3, 3, 2, 2] and all(first["why"]["stock"].values()) and (first["why"]["passed"], first["why"]["near"]) == (["UP", "UP2"], {}), first
-    assert [*first["why"]["fund"].values()] == [False, True, True, True], first  # QQQ did not fall
-    assert all(plan["why"]["fund"].values()) and [*plan["why"]["stock"].values()] == [True, False, True] and plan["why"]["held"] == {"UP": (2, False)}, plan  # no money left
-    after = dip_plan(c.iloc[:-1], v.iloc[:-1], days[-2])  # both stocks are back over their 5-day average
-    assert (after["buy"], after["sell"], after["hold"]) == ([], ["UP"], []), after
+    assert [*first["why"]["funnel"].values()] == [4, 4, 3, 3, 2, 2] and (first["why"]["passed"], first["why"]["near"]) == (["UP", "UP2"], {}), first
+    assert [[*first["why"][k].values()] for k in ("all", "half", "stock")] == [[False, True], [False, True], [True, True]], first
+    up = x.copy()
+    up.iloc[-1, 0] = 99
+    assert [[*plan(up, 0.0, **{FUND: (2.5, was, None)})[0]["why"][k].values()] for k in ("all", "half", "stock")] == [[True, True], [True, True], [False, False]]
+    # two price sources: Yahoo's, checked against the second one; the second one's if Yahoo has none, is late or has holes
+    names, dates = [f"S{k}" for k in range(39)] + ["BRK-B"], pd.date_range("2026-12-01", periods=20, freq="B")
+    good = pd.DataFrame({t: [50.0 + k % 3 for k in range(20)] for t in [*names, *KEYS]}, index=dates)
+    asked = []
+
+    def yahoo(c):
+        return lambda names, period: pd.concat({"Close": c.assign(**{"^VIX": 15.0}), "Adj Close": c - 1, "Volume": c * 1000}, axis=1)
+
+    def second_source(c, pages=2):
+        def answer(path, symbols, adjustment, page_token=None, **q):
+            asked.append(adjustment)
+            assert path == "bars" and q["timeframe"] == "1Day" and "-" not in symbols
+            part = c[[t.replace(".", "-") for t in symbols.split(",") if t.replace(".", "-") in c]] - (adjustment == "all")
+            k = int(page_token or 0)
+            rows = {t.replace("-", "."): [{"t": f"{day:%Y-%m-%d}T05:00:00Z", "c": x, "v": x * 1000} for day, x in part[t].iloc[k * 10:k * 10 + 10].items()] for t in part}
+            return {"bars": rows, "next_page_token": str(k + 1) if k + 1 < pages else None}
+        return answer
+    jump = lambda t, by: good.assign(**{t: [*good[t][:-1], good[t].iloc[-1] * by]})
+    broken = lambda *a, **k: 1 / 0
+    for first, other, said, source in (
+        (yahoo(good), second_source(good), "two sources agree", "Yahoo"),
+        (yahoo(jump("QQQ", 1.01)), second_source(good), "THE SOURCES DISAGREE", "Yahoo"),
+        (yahoo(jump("SMH", 0.98)), second_source(good), "THE SOURCES DISAGREE", "Yahoo"),
+        (yahoo(jump("S3", 1.5)), second_source(good), "two sources agree", "Yahoo"),
+        (yahoo(good.drop(columns=["S3"])), second_source(good), "two sources agree", "Yahoo"),  # one of 44 is missing
+        (yahoo(good.drop(columns=names[:4])), second_source(good), "4 of 44 tickers", "second"),
+        (yahoo(good.drop(columns=["SMH"])), second_source(good), "1 of 44 tickers", "second"),
+        (yahoo(good.iloc[:-1]), second_source(good), "a day late", "second"),
+        (broken, second_source(good), "ZeroDivisionError", "second"),
+        (yahoo(good), broken, "Yahoo alone", "Yahoo"),
+        (yahoo(good), second_source(good.drop(columns=["TIP"])), "Yahoo alone", "Yahoo"),
+        (yahoo(good), second_source(good.iloc[:-1]), "Yahoo alone", "Yahoo"),
+        (broken, broken, None, None),
+        (yahoo(good.drop(columns=["SMH"])), broken, None, None),
+    ):
+        with mock.patch.dict(globals(), daily=first, alpaca=other):
+            try:
+                got, vol, text = dip_prices([*names, FUND])
+            except SystemExit as e:
+                assert said is None and "NO PRICES" in str(e), (said, e)
+                continue
+        assert said and said in text and got.index[-1] == dates[-1] and {*KEYS} <= {*got.columns} and ("^VIX" in got) == (source == "Yahoo"), (said, text)
+        assert got["BRK-B"].iloc[-1] == 51 and vol["BRK-B"].iloc[-1] == 51000 and got["QQQ"].iloc[-1] < 51 and got[FUND].iloc[-1] == 51, text  # QQQ with its dividends, the others as they traded
+    assert {*asked} == {"split", "all"}
+    assert "VIX" in market(pd.concat([good] * 4)[KEYS])  # the second source has no VIX: nothing breaks
+
     # a US holiday: Yahoo has a row with ^VIX only, and the fall of the day after it must not get lost
     prices = pd.concat({"Close": pd.DataFrame({"QQQ": [100.0, None, 99.0], "UP": [1.0, None, 2.0], "^VIX": [15.0, 16.0, 17.0]})}, axis=1)
     assert [*trading_days(prices)["Close"]["QQQ"]] == [100.0, 99.0]
-    # refresh: the list is ordered by money traded, and a new list may not change what is held
+    # wait: the machine is put to sleep for 40 minutes meanwhile, the wait ends at its time all the same
+    clock, naps = [dt.datetime(2026, 12, 30, 8, 41, tzinfo=NY)], []
+
+    def nap(seconds):
+        naps.append(seconds)
+        clock[0] += dt.timedelta(seconds=seconds, minutes=40 if len(naps) == 5 else 0)
+    fake = mock.Mock(wraps=dt, datetime=mock.Mock(wraps=dt.datetime, now=lambda tz: clock[0]))
+    with mock.patch.dict(globals(), dt=fake), mock.patch.object(time, "sleep", nap):
+        wait("09:35:00")
+        assert f"{clock[0]:%H:%M:%S}" == "09:35:00" and len(naps) > 5, (clock, len(naps))
+        wait("09:30:00")  # it is later already
+        assert f"{clock[0]:%H:%M:%S}" == "09:35:00"
+    # refresh: the list is ordered by money traded
     row = lambda t, price, **vol: {"symbol": t, "regularMarketPrice": price, **vol}
     rows = [row("THIN", 10.0, averageDailyVolume3Month=1e6, averageDailyVolume10Day=1e6), row("MID", 50.0, averageDailyVolume3Month=1e6, averageDailyVolume10Day=0), row("NEW", 100.0, averageDailyVolume10Day=2e6)]
     assert biggest(rows) == ["NEW", "MID"]
     pages, answers = {0: [{}] * 250, 250: [{}] * 3}, ["refused", "page", "refused", "page"]
     ask = lambda offset: pages[offset] if answers.pop(0) == "page" else 1 / 0
     assert len(all_pages(ask, (0, 0))) == 253
-    full, short = ["BIG", "UP", "UP2", "FLAT"], (c.iloc[:-1], v.iloc[:-1])
-    assert same_position(*short, full, ["UP2", "UP", "FLAT"], days[-2])
-    assert not same_position(*short, full, ["BIG", "UP2", "FLAT"], days[-2])  # without UP the plan would hold UP2
+    # extra trades, 7% of the pot, only on a night without another order
     c = c.iloc[:-2].drop(columns=["BIG", "UP2"])
-    c.loc[days[60]:, "UP"] *= 0.85  # up 36% in 6 months: enough only while the market is not rising
-    assert dip_plan(c, v, days[-2])["buy"] == ["UP"]
+    c.loc[days[175]:, "UP"] *= 0.85  # up 36% in 6 months: enough only while the market is not rising
+    assert plan(c)[1] == [("BUY", "UP", 20)]
     c.iloc[-1, 0] = 101
-    plan = dip_plan(c, v, days[-2])
-    assert plan["buy"] == ["UP"] and plan["extra"]  # not a normal trade any more, but the night has no other order
-    assert plan["why"]["near"] == {"UP": [*plan["why"]["funnel"]][-1]}, plan  # it misses the last test only: up 50% in 6 months
+    p, orders = plan(c)
+    assert orders == [("BUY", "UP", 7)] and p["extra"] and "extra trade" in report(p), p  # not a normal trade any more, but the night has no other order
+    assert p["why"]["near"] == {"UP": [*p["why"]["funnel"]][-1]}, p  # it misses the last test only: up 50% in 6 months
+    assert plan(c, 50.0, **{FUND: (1.0, days[-3], None)})[1] == [("SELL", FUND, every)]  # the night has an order: no extra trade
     c.loc[days[-4]:, "FLAT"] = 98.0
-    assert dip_plan(c, v, days[-2])["buy"] == ["UP"]  # FLAT dipped too and is traded more, but a strong stock comes first
+    assert plan(c)[1] == [("BUY", "UP", 7)]  # FLAT dipped too and is traded more, but a strong stock comes first
     none = c.assign(UP=[100 + k * 0.1 for k in range(len(c))])
-    plan = dip_plan(none, v, days[-2])
-    assert plan["buy"] == ["FLAT"] and plan["extra"], plan  # no strong stock fits: any big one that dipped
-    assert dip_plan(none.assign(FLAT=c["FLAT"].where(c.index >= days[60])), v, days[-2])["buy"] == []  # on the market for less than 6 months
+    assert plan(none)[1] == [("BUY", "FLAT", 7)]  # no strong stock fits: any big one that dipped
+    assert plan(none.assign(FLAT=c["FLAT"].where(c.index >= days[175])))[1] == []  # on the market for less than 6 months
     c.iloc[-1, 0] = 99
-    plan = dip_plan(c, v, days[-2])
-    assert (plan["fund"], plan["parts"], plan["buy"]) == ("BUY", 5, []), plan  # the fund took all the money
+    assert plan(c)[1] == [("BUY", FUND, every)]  # the fund took all the money
     c.iloc[-3:, 0] = (98, 98, 99)
-    plan = dip_plan(c, v, days[-2])
-    assert (plan["fund"], plan["buy"], plan["extra"]) == ("NOTHING", ["UP"], False), plan  # QQQ is below its close of 3 days ago: up 36% is enough for a normal trade
+    assert plan(c)[1] == [("BUY", "UP", 20)]  # QQQ is below its close of 3 days ago: up 36% is enough for a normal trade
     # overnight: A, B, C lead at 11:30 and are sold at the next open; Z is bigger but too thinly traded
     names, two = list("ABCDZ"), pd.date_range("2026-03-02", periods=25, freq="B")
     px = pd.DataFrame(100.0, index=two, columns=names)
@@ -352,4 +531,4 @@ def _self_test():
 
 
 if __name__ == "__main__":
-    {"dip": lambda: dip(float(sys.argv[2])), "panic": panic, "overnight": overnight, "refresh": refresh, "--test": _self_test}[sys.argv[1]]()
+    {"dip": lambda: dip(*sys.argv[2:]), "panic": panic, "overnight": overnight, "refresh": refresh, "--test": _self_test}[sys.argv[1]]()
